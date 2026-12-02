@@ -586,16 +586,18 @@ Page({
   onStartDraft() {
     const t = this.data.t;
     if (!t || this.data.readonly || !this.data.canManage) return;
-    // 开始选人前先选队长排序模式：天梯分低先选（默认）或随机打乱
+    // 开始选人前先选队长排序模式：天梯分低先选（默认）、随机打乱、每轮队伍平均分低的先选
     wx.showActionSheet({
-      itemList: ['天梯分低的队长先选', '随机打乱队长顺序'],
+      itemList: ['天梯分低的队长先选（蛇形选人）', '随机队长顺序（蛇形选人）', '每轮队伍平均分低的先选（动态顺序选人）'],
       success: (res) => {
-        if (res.tapIndex !== 0 && res.tapIndex !== 1) return;
-        const orderMode = res.tapIndex === 1 ? 'random' : 'mmr';
-        const modeText = orderMode === 'random' ? '随机打乱队长顺序' : '按最新天梯分从低到高排序（未填写天梯分的排最后）';
+        if (res.tapIndex !== 0 && res.tapIndex !== 1 && res.tapIndex !== 2) return;
+        const orderMode = res.tapIndex === 2 ? 'balance' : res.tapIndex === 1 ? 'random' : 'mmr';
+        const content = orderMode === 'balance'
+          ? '首轮按队长天梯分从低到高选人，之后每轮由队伍平均分低的队长先选（未填分按 0 计，同分按初始队长顺序），确定开始？'
+          : '将' + (orderMode === 'random' ? '随机打乱队长顺序' : '按最新天梯分从低到高排序（未填写天梯分的排最后）') + ' ' + t.N + ' 位队长，并按蛇形顺序选人，确定开始？';
         wx.showModal({
           title: '开始选人',
-          content: '将' + modeText + ' ' + t.N + ' 位队长，并按蛇形顺序选人，确定开始？',
+          content,
           success: (confirmRes) => {
             if (!confirmRes.confirm) return;
             api

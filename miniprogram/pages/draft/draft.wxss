@@ -20,6 +20,12 @@
   color: #e8c27c;
   font-weight: 600;
 }
+.chip-avg {
+  margin-left: 10rpx;
+  font-size: 20rpx;
+  font-weight: 400;
+  color: #8d96a3;
+}
 .chip-name {
   font-size: 26rpx;
   color: #e8e4da;

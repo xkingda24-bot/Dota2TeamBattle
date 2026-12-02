@@ -16,30 +16,31 @@
         <view wx:elif="{{canPick}}" class="tag tag-red">轮到你了！</view>
         <view wx:else class="tag tag-blue">等待 {{t.draftInfo.currentCaptain ? t.draftInfo.currentCaptain.nickname : ''}}</view>
       </view>
-      <view class="sub" wx:if="{{!t.draftInfo.done}}">当前：队长{{t.draftInfo.capIdx + 1}}（{{t.draftInfo.currentCaptain ? t.draftInfo.currentCaptain.nickname : ''}}）选人</view>
+      <view class="sub" wx:if="{{!t.draftInfo.done}}">当前：{{t.draftInfo.capIdx + 1}}队（{{t.draftInfo.currentCaptain ? t.draftInfo.currentCaptain.nickname : ''}}）选人</view>
       <view class="divider"></view>
       <!-- 本轮选人顺序 -->
       <view class="chips">
         <view class="chip {{item.active ? 'chip-active' : ''}}" wx:for="{{orderChips}}" wx:key="idx">
-          <view class="chip-title">队长{{item.idx + 1}}</view>
+          <view class="chip-title">{{item.idx + 1}}队<text class="chip-avg" wx:if="{{item.avgMmr !== null}}">均分 {{item.avgMmr}}</text></view>
           <view class="chip-name">{{item.nickname}}</view>
         </view>
       </view>
-      <view class="rule-tip">严格按顺序轮流：上一个队长未选，下一个队长不能选（系统强制）</view>
+      <view class="rule-tip" wx:if="{{t.draftInfo.mode === 'balance'}}">每轮队伍平均分低的先选，同分按初始队长顺序；严格轮流，上一个队长未选，下一个不能选</view>
+      <view class="rule-tip" wx:else>严格按顺序轮流：上一个队长未选，下一个队长不能选（系统强制）</view>
     </view>
 
     <!-- 队伍名单 -->
     <view class="section">队伍名单</view>
-    <view wx:if="{{t.draftInfo.done}}" class="group-average-summary">平均分最高 {{teamAverageStats.max}} · 最低 {{teamAverageStats.min}} · 相差 {{teamAverageStats.diff}} 分</view>
+    <view wx:if="{{t.draftInfo.done || t.draftInfo.mode === 'balance'}}" class="group-average-summary">平均分最高 {{teamAverageStats.max}} · 最低 {{teamAverageStats.min}} · 相差 {{teamAverageStats.diff}} 分</view>
     <view wx:if="{{rosterEditable}}" class="sub roster-edit-tip">点击队员名片，再点其他队队员即可交换；点队员右侧「替换」可用未选队员或替补换人，队长也可被替补替换（原队长进入替补席）。</view>
     <view wx:if="{{rosterSaving}}" class="sub roster-edit-tip">正在保存阵容…</view>
     <view wx:if="{{rosterSelection.openid}}" class="roster-selection-hint">已选择：{{rosterSelection.nickname}}　请点击其他队的队员完成交换 <text bindtap="clearRosterSelection">取消</text></view>
     <view class="team-grid">
       <view class="team-card" wx:for="{{rosterTeams}}" wx:key="teamIndex">
         <view class="team-head">
-          <view class="team-name">{{item.captain && item.captain.teamName ? item.captain.teamName : '队长' + (item.teamIndex + 1)}}</view>
+          <view class="team-name">{{item.captain && item.captain.teamName ? item.captain.teamName : (item.teamIndex + 1) + '队'}}</view>
           <view class="spacer"></view>
-          <view wx:if="{{t.draftInfo.done}}" class="team-average">平均分 {{item.avgMmr}}</view>
+          <view wx:if="{{t.draftInfo.done || t.draftInfo.mode === 'balance'}}" class="team-average">平均分 {{item.avgMmr}}</view>
           <view wx:if="{{rosterEditable && t.status === 'draft'}}" class="group-order-tools">
             <view class="group-order-btn {{item.slot === 0 || rosterOrderSaving ? 'group-order-disabled' : ''}}" data-slot="{{item.slot}}" data-dir="-1" catchtap="onMoveRosterTeam">↑</view>
             <view class="group-order-btn {{item.slot === rosterTeams.length - 1 || rosterOrderSaving ? 'group-order-disabled' : ''}}" data-slot="{{item.slot}}" data-dir="1" catchtap="onMoveRosterTeam">↓</view>

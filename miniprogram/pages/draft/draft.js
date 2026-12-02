@@ -205,13 +205,21 @@ Page({
     if (di.done) {
       pickStateText = '选人完成，等待比赛管理者生成对阵';
     } else {
+      const isBalance = di.mode === 'balance';
+      const picks = Array.isArray(di.picks) ? di.picks : [];
       const order = [];
       for (let i = 0; i < t.N; i++) {
-        const idx = di.round % 2 === 1 ? i : t.N - 1 - i;
+        // balance 用服务端固化的本轮顺序；蛇形沿用旧公式
+        const idx = isBalance
+          ? (Array.isArray(di.roundOrder) ? di.roundOrder[i] : undefined)
+          : (di.round % 2 === 1 ? i : t.N - 1 - i);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= t.N) continue;
+        const avg = picks[idx] ? Number(picks[idx].avgMmr) : NaN;
         order.push({
           idx,
           nickname: (di.captainOrder[idx] || {}).nickname || '',
           active: idx === di.capIdx,
+          avgMmr: Number.isFinite(avg) ? avg : null,
         });
       }
       orderChips = order;
@@ -400,16 +408,18 @@ Page({
   onResetDraft() {
     const t = this.data.t;
     if (!t || this.data.readonly || !this.data.canManage) return;
-    // 重置选人同样可选排序模式：天梯分低先选（默认）或随机打乱
+    // 重置选人同样可选排序模式：天梯分低先选（默认）、随机打乱、每轮队伍平均分低的先选
     wx.showActionSheet({
-      itemList: ['天梯分低的队长先选', '随机打乱队长顺序'],
+      itemList: ['天梯分低的队长先选（蛇形选人）', '随机队长顺序（蛇形选人）', '每轮队伍平均分低的先选（动态顺序选人）'],
       success: (res) => {
-        if (res.tapIndex !== 0 && res.tapIndex !== 1) return;
-        const orderMode = res.tapIndex === 1 ? 'random' : 'mmr';
-        const modeText = orderMode === 'random' ? '随机打乱队长顺序' : '按最新天梯分从低到高排序（未填写天梯分的排最后）';
+        if (res.tapIndex !== 0 && res.tapIndex !== 1 && res.tapIndex !== 2) return;
+        const orderMode = res.tapIndex === 2 ? 'balance' : res.tapIndex === 1 ? 'random' : 'mmr';
+        const content = orderMode === 'balance'
+          ? '首轮按队长天梯分从低到高选人，之后每轮由队伍平均分低的队长先选（未填分按 0 计，同分按初始队长顺序），并清空所有已选队员，确定重置？'
+          : '将' + (orderMode === 'random' ? '随机打乱队长顺序' : '按最新天梯分从低到高排序（未填写天梯分的排最后）') + '并清空所有已选队员，确定重置？';
         wx.showModal({
           title: '重置选人',
-          content: '将' + modeText + '并清空所有已选队员，确定重置？',
+          content,
           success: (confirmRes) => {
             if (!confirmRes.confirm) return;
             api
@@ -604,7 +614,7 @@ Page({
       substitution: {
         show: true,
         teamIndex,
-        teamName: (captain && captain.teamName) ? captain.teamName : ('队长' + (teamIndex + 1)),
+        teamName: (captain && captain.teamName) ? captain.teamName : ((teamIndex + 1) + '队'),
         outOpenid,
         outNickname: outPlayer.nickname || '队员',
         outIsCaptain: !!outPlayer.isCaptain,

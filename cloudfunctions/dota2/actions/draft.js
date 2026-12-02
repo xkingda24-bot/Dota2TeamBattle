@@ -10,14 +10,27 @@ const { mutateTournament } = require('../tournament-transaction');
 const { replaceAutoGroupMember } = require('../grouping');
 const { replaceBattleCaptain, syncRegistrationProfiles } = require('../registration');
 const { syncTournamentRegistrations } = require('../users');
-const { orderCaptains } = require('../draft-order');
+const { orderCaptains, orderTeamsByAverage } = require('../draft-order');
 const { swapCaptainRoster, replaceCaptainDraftRoster } = require('../roster-operations');
 
+const DRAFT_ORDER_MODES = ['mmr', 'random', 'balance'];
+
+/* 开始/重置选人共用：校验排序模式并初始化轮次状态。
+ * balance（每轮队伍平均分低的先选）初始队长列表按天梯分升序，首轮顺序即索引序（首轮每队仅队长，平均分=队长分）；
+ * 之后每轮顺序由 pickPlayer 在跨轮时按实时平均分重算并随 turn 原子写入。 */
+function buildDraftState(captainOrder, orderMode) {
+  const state = { turn: 0, picks: captainOrder.map(() => []), mode: orderMode === 'balance' ? 'balance' : 'snake' };
+  if (orderMode === 'balance') state.roundOrder = captainOrder.map((_, index) => index);
+  return state;
+}
+
 module.exports = {
-  /* 开始选人（比赛创建者或最高管理员）：同步最新资料，按所选模式排序队长（天梯分低先选 / 随机），初始化蛇形轮次 */
+  /* 开始选人（比赛创建者或最高管理员）：同步最新资料，按所选模式排序队长（天梯分低先选 / 随机 / 每轮平均分低先选），初始化轮次 */
   async startDraft(event) {
     const managed = await requireTournamentManager(event);
     if (managed.error) return fail(managed.error);
+    const orderMode = event.orderMode || 'mmr';
+    if (DRAFT_ORDER_MODES.indexOf(orderMode) < 0) return fail('选人顺序模式不正确');
     const latestProfiles = await syncTournamentRegistrations(managed.tournament);
     const result = await mutateTournament(db, event.id, (t) => {
       if (t.status !== 'registration') return { error: '当前不在报名阶段' };
@@ -26,7 +39,7 @@ module.exports = {
       const players = registrations.filter((r) => r.role === 'player');
       if (captains.length < t.N) return { error: '队长尚未报满（' + captains.length + '/' + t.N + '）' };
       if (players.length < t.N * t.K) return { error: '队员尚未报满（' + players.length + '/' + t.N * t.K + '）' };
-      const captainOrder = orderCaptains(captains, event.orderMode).map((c) => ({
+      const captainOrder = orderCaptains(captains, orderMode).map((c) => ({
         openid: c.openid,
         nickname: c.nickname,
         teamName: c.teamName || '',
@@ -41,7 +54,7 @@ module.exports = {
           registrations,
           status: 'draft',
           captainOrder,
-          draft: _.set({ turn: 0, picks: captainOrder.map(() => []) }),
+          draft: _.set(buildDraftState(captainOrder, orderMode)),
         },
         result: true,
       };
@@ -70,7 +83,20 @@ module.exports = {
     if (turn >= totalPicks) return fail('选人已经完成');
     const round = Math.floor(turn / t.N) + 1;
     const inRoundIdx = turn % t.N;
-    const capIdx = round % 2 === 1 ? inRoundIdx : t.N - 1 - inRoundIdx;
+    // 无 mode 字段的存量比赛一律按蛇形，行为与旧版一致
+    const draftMode = t.draft.mode === 'balance' ? 'balance' : 'snake';
+    let capIdx;
+    if (draftMode === 'balance') {
+      const roundOrder = t.draft.roundOrder;
+      const validRoundOrder = Array.isArray(roundOrder) && roundOrder.length === t.N &&
+        new Set(roundOrder).size === t.N &&
+        roundOrder.every((idx) => Number.isInteger(idx) && idx >= 0 && idx < t.N);
+      // 顺序数据异常时拒绝选人（静默降级蛇形会把人选进错误的队），重置选人可恢复
+      if (!validRoundOrder) return fail('选人顺序数据异常，请重置选人');
+      capIdx = roundOrder[inRoundIdx];
+    } else {
+      capIdx = round % 2 === 1 ? inRoundIdx : t.N - 1 - inRoundIdx;
+    }
     const currentCaptain = (t.captainOrder || [])[capIdx];
     if (!currentCaptain) return fail('队长信息缺失，请刷新');
     if (openid !== currentCaptain.openid && !canManage) {
@@ -78,17 +104,20 @@ module.exports = {
     }
     const nextPicks = picks.slice();
     nextPicks[capIdx] = (nextPicks[capIdx] || []).concat([playerOpenid]);
+    const updateData = {
+      'draft.turn': turn + 1,
+      ['draft.picks.' + capIdx]: nextPicks[capIdx],
+      updatedAt: Date.now(),
+    };
+    // balance 跨轮时按最新各队平均分重排下一轮顺序，与 turn、picks 同一条件更新原子落库
+    if (draftMode === 'balance' && (turn + 1) % t.N === 0 && turn + 1 < totalPicks) {
+      updateData['draft.roundOrder'] = orderTeamsByAverage(t.captainOrder, nextPicks, t.registrations);
+    }
     // 乐观并发：只允许在 turn 仍等于当前值时更新
     const upd = await db
       .collection('tournaments')
       .where({ _id: t._id, 'draft.turn': turn })
-      .update({
-        data: {
-          'draft.turn': turn + 1,
-          ['draft.picks.' + capIdx]: nextPicks[capIdx],
-          updatedAt: Date.now(),
-        },
-      });
+      .update({ data: updateData });
     if (!upd.stats || upd.stats.updated !== 1) {
       return fail('选人顺序有冲突，请刷新后再试');
     }
@@ -100,12 +129,14 @@ module.exports = {
   async resetDraft(event) {
     const managed = await requireTournamentManager(event, false);
     if (managed.error) return fail(managed.error);
+    const orderMode = event.orderMode || 'mmr';
+    if (DRAFT_ORDER_MODES.indexOf(orderMode) < 0) return fail('选人顺序模式不正确');
     const t = managed.tournament;
     if (t.status !== 'draft') return fail('当前不在选人阶段');
     const latestProfiles = await syncTournamentRegistrations(t);
     const registrations = syncRegistrationProfiles(t.registrations, latestProfiles.profiles).registrations;
     const captains = registrations.filter((r) => r.role === 'captain');
-    const captainOrder = orderCaptains(captains, event.orderMode).map((c) => ({
+    const captainOrder = orderCaptains(captains, orderMode).map((c) => ({
       openid: c.openid,
       nickname: c.nickname,
       teamName: c.teamName || '',
@@ -119,7 +150,7 @@ module.exports = {
       data: {
         registrations,
         captainOrder,
-        draft: _.set({ turn: 0, picks: captainOrder.map(() => []) }),
+        draft: _.set(buildDraftState(captainOrder, orderMode)),
       },
     });
     return ok(true);

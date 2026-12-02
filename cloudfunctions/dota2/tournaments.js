@@ -573,8 +573,13 @@ async function composeTournament(t, myOpenid) {
     const totalPicks = t.N * t.K;
     const round = Math.floor(turn / t.N) + 1;
     const inRoundIdx = turn % t.N;
-    const capIdx = round % 2 === 1 ? inRoundIdx : t.N - 1 - inRoundIdx;
-    const currentCaptain = turn < totalPicks ? captainOrder[capIdx] : null;
+    // balance（每轮队伍平均分低的先选）读固化的本轮顺序；无 mode 的存量比赛按蛇形旧公式
+    const draftMode = t.draft.mode === 'balance' ? 'balance' : 'snake';
+    const roundOrder = draftMode === 'balance' && Array.isArray(t.draft.roundOrder) ? t.draft.roundOrder : [];
+    const capIdx = draftMode === 'balance'
+      ? (Number.isInteger(roundOrder[inRoundIdx]) ? roundOrder[inRoundIdx] : -1)
+      : (round % 2 === 1 ? inRoundIdx : t.N - 1 - inRoundIdx);
+    const currentCaptain = turn < totalPicks && capIdx >= 0 ? captainOrder[capIdx] || null : null;
     const pickedPlayerIds = {};
     picks.forEach((arr) => arr.forEach((p) => (pickedPlayerIds[p] = true)));
     draftInfo = {
@@ -583,6 +588,8 @@ async function composeTournament(t, myOpenid) {
       done: turn >= totalPicks,
       round,
       capIdx,
+      mode: draftMode,
+      roundOrder,
       currentCaptain, // {openid, nickname} | null
       captainOrder,
       picks: picks.map((arr, i) => ({
