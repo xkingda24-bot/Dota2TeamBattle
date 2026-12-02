@@ -33,7 +33,7 @@ Page({
   },
 
   onShow() {
-    selectTabBar(this, 3);
+    selectTabBar(this, 4);
     this.load();
   },
 

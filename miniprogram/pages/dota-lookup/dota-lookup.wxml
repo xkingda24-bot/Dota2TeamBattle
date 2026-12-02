@@ -1,0 +1,39 @@
+<!--pages/dota-lookup/dota-lookup.wxml - 战绩查询：结果与编辑资料段位校验一致，仅查询-->
+<nav-bar title="战绩查询" />
+<view class="container">
+  <view class="card">
+    <view class="card-title">Dota 2 战绩查询</view>
+    <view class="sub">输入 Dota 2 数字 ID，查询段位、预估天梯分与近期战绩；仅查询，不会修改个人资料。</view>
+
+    <view class="field-label">Dota 2 ID</view>
+    <view class="dota-id-row">
+      <input class="input dota-id-input" type="number" maxlength="12" placeholder="5-12 位数字 ID" placeholder-class="ph" value="{{accountId}}" bindinput="onIdInput" />
+      <view class="btn-small dota-lookup-btn {{lookingUp ? 'btn-disabled' : ''}}" bindtap="onLookup">{{lookingUp ? '查询中…' : '查询'}}</view>
+    </view>
+
+    <view wx:if="{{lookup}}" class="dota-result-card">
+      <view class="dota-result-title">校验结果</view>
+      <view wx:if="{{lookup.isExpired}}" class="dota-result-expired">已过期，请重新校验</view>
+      <view class="dota-result-player">
+        <image wx:if="{{lookup.avatarUrl}}" class="dota-result-avatar" src="{{lookup.avatarUrl}}" mode="aspectFill" aria-label="OpenDota 玩家头像" />
+        <view wx:else class="dota-result-avatar dota-result-avatar-empty">DOTA</view>
+        <view class="dota-result-player-copy">
+          <view class="dota-result-nickname">{{lookup.nickname}}</view>
+          <view class="dota-result-account">OpenDota · {{lookup.accountId}}</view>
+        </view>
+      </view>
+      <view class="dota-result-grid">
+        <view class="dota-result-item"><view class="dota-result-label">段位</view><view class="dota-result-value">{{lookup.rankDisplayText}}</view></view>
+        <view class="dota-result-item"><view class="dota-result-label">{{lookup.estimateLabel}}</view><view class="dota-result-value">{{lookup.estimatedMmrText}}</view></view>
+        <view class="dota-result-item"><view class="dota-result-label">最近战绩</view><view class="dota-result-value">{{lookup.recentRecordText}}</view></view>
+        <view class="dota-result-item"><view class="dota-result-label">KDA</view><view class="dota-result-value">{{lookup.recentKdaText}}</view></view>
+      </view>
+      <view class="dota-result-heroes"><view class="dota-result-label">常用英雄</view><view class="dota-result-hero-names">{{lookup.commonHeroesText}}</view></view>
+      <view wx:if="{{lookup.showPublicDataTip}}" class="dota-public-data-tip">请在dota2设置-社交-✅公开比赛数据</view>
+      <view class="dota-result-times">
+        <view>校验时间：{{lookup.verifiedAtText}}</view>
+        <view>有效期至：{{lookup.validUntilText}}（7 天）</view>
+      </view>
+    </view>
+  </view>
+</view>

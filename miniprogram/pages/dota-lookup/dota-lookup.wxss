@@ -1,0 +1,24 @@
+/* pages/dota-lookup/dota-lookup.wxss - 战绩查询 */
+.container {
+  padding-bottom: calc(140rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+}
+.dota-id-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 20rpx;
+}
+.dota-id-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.dota-lookup-btn {
+  flex: none;
+  min-width: 120rpx;
+  text-align: center;
+}
+.dota-result-card {
+  margin-top: 24rpx;
+}

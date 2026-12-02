@@ -28,11 +28,12 @@ const mockWx = () => {
   return calls;
 };
 
-// 1. 四个 tab 页是顶级入口，不显示返回键
+// 1. 五个 tab 页是顶级入口，不显示返回键
 [
   'pages/index/index',
   'pages/blacklist/blacklist',
   'pages/history/history',
+  'pages/dota-lookup/dota-lookup',
   'pages/staff/staff',
 ].forEach((route) => {
   mockWx();

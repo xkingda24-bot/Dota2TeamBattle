@@ -10,8 +10,8 @@ assert.strictEqual(hasMissingPublicData({ dota2LookupSnapshot: { recentStats: { 
 assert.strictEqual(hasMissingPublicData({ dota2LookupSnapshot: { recentStats: { total: 0 }, commonHeroes: [{ heroId: 2 }] } }), false);
 
 const componentJs = fs.readFileSync(path.join(__dirname, '../components/player-card/index.js'), 'utf8');
-assert(componentJs.includes("? '未公开比赛数据'"));
-assert(componentJs.includes("'未校验段位'"));
+assert(componentJs.includes("? '未公开'"));
+assert(componentJs.includes("'未校验'"));
 assert(componentJs.includes('rankVerified && hasMissingPublicData(source)'));
 
 console.log('Dota public-data status and player-card state tests passed.');

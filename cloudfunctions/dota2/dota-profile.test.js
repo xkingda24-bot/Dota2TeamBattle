@@ -114,6 +114,7 @@ https.get = (options, onResponse) => {
     dota2Id: '',
   }];
   const updates = [];
+  const unwrapSnapshot = (value) => value && value.operator === 'set' ? value.operands[0] : value;
   cloud.openapi.security.msgSecCheck = async () => ({ errCode: 0 });
   db.collection = (name) => {
     assert.strictEqual(name, 'users');
@@ -129,7 +130,14 @@ https.get = (options, onResponse) => {
       },
       doc(id) {
         return {
-          async update({ data }) { updates.push({ id, data }); },
+          async update({ data }) {
+            const record = records.find((item) => item._id === id);
+            if (record && record.dota2LookupSnapshot === null &&
+              data.dota2LookupSnapshot && data.dota2LookupSnapshot.operator !== 'set') {
+              throw new Error("Cannot create field 'accountId' in element {dota2LookupSnapshot: null}");
+            }
+            updates.push({ id, data });
+          },
           async remove() {},
         };
       },
@@ -147,14 +155,14 @@ https.get = (options, onResponse) => {
     dota2LeaderboardRank: null,
   });
   assert.strictEqual(saved.success, true);
-  const savedSnapshot = updates[0].data.dota2LookupSnapshot;
+  const savedSnapshot = unwrapSnapshot(updates[0].data.dota2LookupSnapshot);
   assert.strictEqual(savedSnapshot.accountId, '12345');
   assert.strictEqual(savedSnapshot.nickname, '测试玩家');
   assert.strictEqual(savedSnapshot.recentStats.kda, 4.67);
   assert.strictEqual(savedSnapshot.commonHeroes.length, 5);
   assert.strictEqual(savedSnapshot.verifiedAt, updates[0].data.dota2RankVerifiedAt);
 
-  records[0] = Object.assign({}, records[0], updates[0].data);
+  records[0] = Object.assign({}, records[0], updates[0].data, { dota2LookupSnapshot: savedSnapshot });
   const expiredSnapshot = Object.assign({}, savedSnapshot, {
     verifiedAt: Date.now() - 8 * 24 * 60 * 60 * 1000,
   });
@@ -170,19 +178,22 @@ https.get = (options, onResponse) => {
   });
   assert.strictEqual(savedWithExpiredSnapshot.success, true);
   assert.deepStrictEqual(
-    updates[1].data.dota2LookupSnapshot,
+    unwrapSnapshot(updates[1].data.dota2LookupSnapshot),
     expiredSnapshot,
     '修改其他资料时，过期快照仍应保留供下次打开查看'
   );
 
+  records[0].dota2LookupSnapshot = null;
   const autoSaved = await profileActions.lookupDota({ accountId: '12345', autoSave: true });
   assert.strictEqual(autoSaved.success, true);
   assert.strictEqual(autoSaved.data.autoSaved, true);
   const autoSavedData = updates[2].data;
   assert.strictEqual(autoSavedData.dota2Id, '12345');
   assert.strictEqual(autoSavedData.dota2RankVerified, true);
-  assert.strictEqual(autoSavedData.dota2LookupSnapshot.nickname, '测试玩家');
-  assert.strictEqual(autoSavedData.dota2LookupSnapshot.verifiedAt, autoSavedData.dota2RankVerifiedAt);
+  assert.strictEqual(updates[2].data.dota2LookupSnapshot.operator, 'set', '历史 null 快照必须整对象覆盖');
+  assert.strictEqual(unwrapSnapshot(updates[2].data.dota2LookupSnapshot).nickname, '测试玩家');
+  assert.strictEqual(unwrapSnapshot(autoSavedData.dota2LookupSnapshot).verifiedAt, autoSavedData.dota2RankVerifiedAt);
+  assert.strictEqual(autoSaved.data.savedProfile.dota2LookupSnapshot.accountId, '12345', '返回值必须保持普通对象，不能泄漏数据库命令');
   assert.strictEqual(Object.prototype.hasOwnProperty.call(autoSavedData, 'nickname'), false, '自动保存不得修改昵称');
   assert.strictEqual(Object.prototype.hasOwnProperty.call(autoSavedData, 'mmr'), false, '自动保存不得修改天梯分');
 

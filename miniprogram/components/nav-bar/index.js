@@ -3,6 +3,7 @@ const TAB_PAGES = [
   'pages/index/index',
   'pages/blacklist/blacklist',
   'pages/history/history',
+  'pages/dota-lookup/dota-lookup',
   'pages/staff/staff',
 ];
 

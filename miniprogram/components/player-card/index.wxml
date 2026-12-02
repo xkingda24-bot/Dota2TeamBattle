@@ -111,7 +111,7 @@
       <view class="player-card-meta">
         <view class="player-card-dota">
           <text wx:if="{{dotaCard.displayText}}">{{dotaCard.displayText}}</text>
-          <text wx:else>未校验段位</text>
+          <text wx:else>未校验</text>
         </view>
         <view wx:if="{{hasRoleChips}}" class="player-card-roles">
           <text wx:for="{{roleNums}}" wx:key="*this" class="player-card-role-chip {{roleVersatile ? 'player-card-role-chip-versatile' : ''}}">{{item}}</text>

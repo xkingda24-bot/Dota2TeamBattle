@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "战绩查询",
+  "backgroundColor": "#131821",
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index"
+  }
+}

@@ -96,9 +96,9 @@ Component({
       const rankVerified = hasCurrentRankVerification(source);
       const publicDataMissing = rankVerified && hasMissingPublicData(source);
       const rankLabel = !rankVerified
-        ? '未校验段位'
+        ? '未校验'
         : publicDataMissing
-          ? '未公开比赛数据'
+          ? '未公开'
           : dotaRankDisplayLabel(source, true);
       const displayText = [
         rankVerified && /^\d{5,12}$/.test(dota2Id) ? dota2Id : '',

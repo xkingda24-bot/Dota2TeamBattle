@@ -13,7 +13,8 @@
     "pages/history/history",
     "pages/poster/poster",
     "pages/user-list/user-list",
-    "pages/profile-edit/profile-edit"
+    "pages/profile-edit/profile-edit",
+    "pages/dota-lookup/dota-lookup"
   ],
   "tabBar": {
     "custom": true,
@@ -25,6 +26,7 @@
       { "pagePath": "pages/index/index", "text": "主页" },
       { "pagePath": "pages/blacklist/blacklist", "text": "禁赛名单" },
       { "pagePath": "pages/history/history", "text": "历史赛事" },
+      { "pagePath": "pages/dota-lookup/dota-lookup", "text": "战绩查询" },
       { "pagePath": "pages/staff/staff", "text": "我的" }
     ]
   },
