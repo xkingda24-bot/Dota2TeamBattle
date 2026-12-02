@@ -1,5 +1,6 @@
 const { buildUserMap } = require('./user-records');
 const { publicDotaCardFields } = require('./card-profile');
+const { normalizeNicknameHistory, normalizeMmrHistory } = require('./profile-history');
 
 const ADMIN_USER_SORT_FIELDS = ['dota2Id', 'mmr', 'nickname', 'dota2RankTier'];
 
@@ -66,6 +67,9 @@ function buildAdminUsers(records, superAdminOpenid, sortBy, order, now) {
     return {
       openid,
       nickname: String(user.nickname || ''),
+      // 曾用名与曾用天梯分仅超管列表可见；无历史时返回空数组，前端不渲染对应行
+      nicknameHistory: normalizeNicknameHistory(user.nicknameHistory),
+      mmrHistory: normalizeMmrHistory(user.mmrHistory),
       canCreateTournament: user.canCreateTournament === true,
       dota2Id: String(user.dota2Id || ''),
       mmr: Number.isFinite(mmrValue) ? mmrValue : null,

@@ -131,6 +131,8 @@
             </view>
             <view class="admin-user-meta">Dota ID：{{item.dotaIdText}} · {{item.mmrText}}</view>
             <view class="admin-user-meta">段位：{{item.rankText}}</view>
+            <view wx:if="{{item.historyText}}" class="admin-user-meta">{{item.historyText}}</view>
+            <view wx:if="{{item.mmrHistoryText}}" class="admin-user-meta">{{item.mmrHistoryText}}</view>
           </view>
         </view>
       </view>

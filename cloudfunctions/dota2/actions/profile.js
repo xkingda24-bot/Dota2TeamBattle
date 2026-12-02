@@ -2,7 +2,7 @@
  * 用户资料与名片动作。从原 index.js 拆出（纯搬移）；
  * saveProfile 新增 UGC 内容安全检测（msgSecCheck）。
  */
-const { cloud, db } = require('../db');
+const { cloud, db, _ } = require('../db');
 const { ok, fail, getOpenId } = require('../utils');
 const { DOTA_ID_RE } = require('../constants');
 const { isRankVerified, hasSmurfWarning, hasMissingPublicData } = require('../card-profile');
@@ -11,6 +11,7 @@ const { getUser, getCardStylesByOpenids, getUsersByOpenids } = require('../users
 const { DEFAULT_CARD_STYLE, CARD_STYLE_OPTIONS, normalizeCardStyle } = require('../cards');
 const { checkUserText } = require('../content-security');
 const { buildPlayerStats } = require('../player-stats');
+const { appendNicknameHistory, appendMmrHistory } = require('../profile-history');
 
 // scene 取值以官方文档为准：1 资料 / 2 评论 / 3 正文 / 4 昵称
 const SCENE_PROFILE = 1;
@@ -42,6 +43,15 @@ function buildDotaLookupSnapshot(profile, verifiedAt) {
       winRate: Number(hero.winRate) || 0,
     })),
   };
+}
+
+function withLookupSnapshotOverwrite(data) {
+  if (!data.dota2LookupSnapshot) return data;
+  // 普通嵌套对象会被云数据库展开成点路径；历史值为 null 时会触发 -502001。
+  // 更新时整对象覆盖，新增记录仍使用未包装的数据。
+  return Object.assign({}, data, {
+    dota2LookupSnapshot: _.set(data.dota2LookupSnapshot),
+  });
 }
 
 function getMatchingLookupSnapshot(user, dota2Id) {
@@ -160,7 +170,7 @@ module.exports = {
             dota2LookupSnapshot: buildDotaLookupSnapshot(profile, verifiedAt),
             updatedAt: Date.now(),
           };
-          await db.collection('users').doc(me._id).update({ data: savedProfile });
+          await db.collection('users').doc(me._id).update({ data: withLookupSnapshotOverwrite(savedProfile) });
         } catch (e) {
           console.error('lookupDota autoSave failed:', {
             accountId: String(event.accountId || ''),
@@ -301,8 +311,10 @@ module.exports = {
       updatedAt: Date.now(),
     };
     if (me) {
-      // 更新自己的记录（改昵称 = 更新，不再新增）
-      await db.collection('users').doc(me._id).update({ data });
+      // 更新自己的记录（改昵称 = 更新，不再新增）；被替换的昵称/天梯分写入历史，供超管列表查看
+      data.nicknameHistory = appendNicknameHistory(me.nicknameHistory, me.nickname, nickname, Date.now());
+      data.mmrHistory = appendMmrHistory(me.mmrHistory, me.mmr, mmr, Date.now());
+      await db.collection('users').doc(me._id).update({ data: withLookupSnapshotOverwrite(data) });
       // 清理同 openid 的历史重复记录（只保留 me._id 这条），修复旧 bug 产生的孤儿数据
       const dupRes = await db.collection('users').where({ openid }).get();
       const dels = (dupRes.data || []).filter((r) => r._id !== me._id);

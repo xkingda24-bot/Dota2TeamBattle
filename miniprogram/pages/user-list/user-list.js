@@ -5,6 +5,14 @@ const SEARCH_ICON = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#8d96a3" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>'
 );
 
+/* 曾用名 / 曾用天梯分展示文本：最多列 3 个，超出显示「等 N 个」；无历史返回空串不渲染 */
+function buildHistoryText(history, key, label) {
+  const list = Array.isArray(history) ? history : [];
+  if (!list.length) return '';
+  const shown = list.slice(0, 3).map((entry) => String(entry && entry[key] !== undefined ? entry[key] : ''));
+  return label + '：' + shown.join('、') + (list.length > 3 ? ' 等 ' + list.length + ' 个' : '');
+}
+
 Page({
   data: {
     pageLoading: true,
@@ -104,6 +112,8 @@ Page({
           mmrText: user.mmr === null || user.mmr === undefined || user.mmr === '' ? '未填写天梯分' : '天梯 ' + user.mmr,
           dotaIdText: user.dota2Id || '未填写 ID',
           rankText: user.dota2RankVerified ? user.dota2RankLabel : '未校验段位',
+          historyText: buildHistoryText(user.nicknameHistory, 'nickname', '曾用名'),
+          mmrHistoryText: buildHistoryText(user.mmrHistory, 'mmr', '曾用天梯分'),
           isAdminUser: this.data.adminOpenids.indexOf(user.openid) >= 0,
         }));
         const total = Number(d.total) || 0;

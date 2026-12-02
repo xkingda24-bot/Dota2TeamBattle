@@ -25,6 +25,8 @@ const ADMIN_USER_LIST_FIELDS = {
   _openid: true,
   openid: true,
   nickname: true,
+  nicknameHistory: true,
+  mmrHistory: true,
   canCreateTournament: true,
   dota2Id: true,
   mmr: true,

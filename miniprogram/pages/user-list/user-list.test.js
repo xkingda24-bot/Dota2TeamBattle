@@ -81,7 +81,9 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
   handlers.getStaff = () => Promise.resolve({ isSuper: true, admins: ['admin-openid'] });
   handlers.listUsers = (params) => Promise.resolve({
     users: [
-      { openid: 'admin-openid', nickname: '管理员', mmr: 5000, dota2Id: '12345', dota2RankVerified: true, dota2RankLabel: '超凡入圣' },
+      { openid: 'admin-openid', nickname: '管理员', mmr: 5000, dota2Id: '12345', dota2RankVerified: true, dota2RankLabel: '超凡入圣',
+        nicknameHistory: [{ nickname: '旧管理', changedAt: 100 }, { nickname: '小管', changedAt: 90 }, { nickname: '管管', changedAt: 80 }, { nickname: '阿管', changedAt: 70 }],
+        mmrHistory: [{ mmr: 4500, changedAt: 100 }] },
       { openid: 'user-openid', nickname: '', mmr: null, dota2Id: '', dota2RankVerified: false },
     ],
     total: 41,
@@ -103,6 +105,12 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
   assert.strictEqual(page.data.userList[1].mmrText, '未填写天梯分');
   assert.strictEqual(page.data.userList[1].rankText, '未校验段位');
   assert.strictEqual(page.data.adminRoster.length, 1);
+
+  // 曾用名与曾用天梯分：最多列 3 个并提示总数，无历史时为空串不渲染
+  assert.strictEqual(page.data.userList[0].historyText, '曾用名：旧管理、小管、管管 等 4 个');
+  assert.strictEqual(page.data.userList[0].mmrHistoryText, '曾用天梯分：4500');
+  assert.strictEqual(page.data.userList[1].historyText, '', '无曾用名时不生成展示文本');
+  assert.strictEqual(page.data.userList[1].mmrHistoryText, '', '无曾用天梯分时不生成展示文本');
 
   // 3. 搜索：重置到第一页并携带关键字
   reset();
