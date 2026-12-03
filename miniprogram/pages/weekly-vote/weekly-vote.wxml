@@ -1,0 +1,115 @@
+<!-- pages/weekly-vote/weekly-vote.wxml - 每周投票 -->
+<nav-bar title="每周投票" />
+<view class="vote-page">
+  <view class="vote-week-card">
+    <view>
+      <view class="vote-kicker">WEEKLY VOTE</view>
+      <view class="vote-week-title">本周投票</view>
+      <view class="vote-week-range">{{weekText}}</view>
+    </view>
+    <view class="vote-week-status {{myVote ? 'vote-week-status-done' : ''}}">{{submitting ? '保存中' : (myVote ? '已投票' : '待投票')}}</view>
+    <view class="vote-week-rule">每周一 00:00 重置 · 本周内可修改</view>
+  </view>
+
+  <view wx:if="{{pageLoading}}" class="vote-state-card">正在加载本周投票…</view>
+  <view wx:elif="{{pageError}}" class="vote-state-card">
+    <view>{{pageError}}</view>
+    <view class="vote-retry" bindtap="retryBootstrap">重新加载</view>
+  </view>
+
+  <block wx:else>
+    <view wx:if="{{!canVote}}" class="vote-permission-tip">请先在「我的」中设置昵称，再参与每周投票。</view>
+
+    <view class="vote-form-card vote-like-card">
+      <view class="vote-form-heading">
+        <view>
+          <view class="vote-form-kicker">FAVORITE TEAMMATE</view>
+          <view class="vote-form-title">最喜欢的队员</view>
+        </view>
+        <view wx:if="{{likeChoice}}" class="vote-choice-actions">
+          <block wx:if="{{!likeReselecting}}">
+            <view class="vote-choice-button" data-type="like" bindtap="onResetChoice">重新选择</view>
+            <view class="vote-choice-button vote-choice-cancel" data-type="like" bindtap="onCancelVote">取消投票</view>
+          </block>
+          <view wx:else class="vote-choice-button" data-type="like" bindtap="onCancelReselect">取消重新选择</view>
+        </view>
+      </view>
+      <view wx:if="{{likeChoice}}" class="vote-selected">
+        <view class="vote-selected-mark">喜</view>
+        <view class="vote-selected-copy"><view class="vote-selected-label">本周最喜欢</view><view class="vote-selected-name">{{likeChoice.nickname}}</view></view>
+      </view>
+      <input wx:if="{{!likeChoice || likeReselecting}}" class="vote-search-input" maxlength="30" placeholder="搜索队员昵称" placeholder-class="vote-placeholder" value="{{likeKeyword}}" data-type="like" bindinput="onSearchInput" bindfocus="onSearchFocus" aria-label="搜索最喜欢的队员" />
+      <scroll-view wx:if="{{(!likeChoice || likeReselecting) && (likeResults.length || likeSearching || likeSearchError || likeSearched)}}" class="vote-candidate-panel" scroll-y>
+        <view wx:if="{{likeSearching}}" class="vote-candidate-state">搜索中…</view>
+        <view wx:elif="{{likeSearchError}}" class="vote-candidate-state">{{likeSearchError}}</view>
+        <view wx:elif="{{!likeResults.length}}" class="vote-candidate-state">没有找到匹配的队员</view>
+        <view wx:for="{{likeResults}}" wx:key="openid" class="vote-candidate" data-type="like" data-openid="{{item.openid}}" bindtap="onChooseCandidate" hover-class="vote-candidate-pressed">
+          <view class="vote-candidate-name">{{item.nickname}}</view><view class="vote-candidate-action">选择</view>
+        </view>
+        <view wx:if="{{likeHasMore}}" class="vote-load-more" data-type="like" bindtap="onLoadMoreCandidates">{{likeSearching ? '加载中…' : '加载更多'}}</view>
+      </scroll-view>
+    </view>
+
+    <view class="vote-form-card vote-dislike-card">
+      <view class="vote-form-heading">
+        <view>
+          <view class="vote-form-kicker">LEAST FAVORITE TEAMMATE</view>
+          <view class="vote-form-title">最讨厌的队员</view>
+        </view>
+        <view wx:if="{{dislikeChoice}}" class="vote-choice-actions">
+          <block wx:if="{{!dislikeReselecting}}">
+            <view class="vote-choice-button" data-type="dislike" bindtap="onResetChoice">重新选择</view>
+            <view class="vote-choice-button vote-choice-cancel" data-type="dislike" bindtap="onCancelVote">取消投票</view>
+          </block>
+          <view wx:else class="vote-choice-button" data-type="dislike" bindtap="onCancelReselect">取消重新选择</view>
+        </view>
+      </view>
+      <view wx:if="{{dislikeChoice}}" class="vote-selected vote-selected-dislike">
+        <view class="vote-selected-mark">厌</view>
+        <view class="vote-selected-copy"><view class="vote-selected-label">本周最讨厌</view><view class="vote-selected-name">{{dislikeChoice.nickname}}</view></view>
+      </view>
+      <input wx:if="{{!dislikeChoice || dislikeReselecting}}" class="vote-search-input" maxlength="30" placeholder="搜索队员昵称" placeholder-class="vote-placeholder" value="{{dislikeKeyword}}" data-type="dislike" bindinput="onSearchInput" bindfocus="onSearchFocus" aria-label="搜索最讨厌的队员" />
+      <scroll-view wx:if="{{(!dislikeChoice || dislikeReselecting) && (dislikeResults.length || dislikeSearching || dislikeSearchError || dislikeSearched)}}" class="vote-candidate-panel" scroll-y>
+        <view wx:if="{{dislikeSearching}}" class="vote-candidate-state">搜索中…</view>
+        <view wx:elif="{{dislikeSearchError}}" class="vote-candidate-state">{{dislikeSearchError}}</view>
+        <view wx:elif="{{!dislikeResults.length}}" class="vote-candidate-state">没有找到匹配的队员</view>
+        <view wx:for="{{dislikeResults}}" wx:key="openid" class="vote-candidate" data-type="dislike" data-openid="{{item.openid}}" bindtap="onChooseCandidate" hover-class="vote-candidate-pressed">
+          <view class="vote-candidate-name">{{item.nickname}}</view><view class="vote-candidate-action">选择</view>
+        </view>
+        <view wx:if="{{dislikeHasMore}}" class="vote-load-more" data-type="dislike" bindtap="onLoadMoreCandidates">{{dislikeSearching ? '加载中…' : '加载更多'}}</view>
+      </scroll-view>
+    </view>
+
+    <view wx:if="{{submitting}}" class="vote-save-status">正在自动保存本周投票…</view>
+    <view wx:elif="{{saveError}}" class="vote-save-status vote-save-error" bindtap="retryPendingOperation">{{failedOperation === 'cancel' ? '取消投票失败' : '自动保存失败'}}：{{saveError}}<text class="vote-save-retry">点击重试</text></view>
+    <view wx:elif="{{myVote}}" class="vote-save-status">本周投票已自动保存，可继续补选或修改</view>
+    <view class="vote-privacy-tip">你的投票对象仅自己可见，其他普通用户无法查看。</view>
+
+    <view wx:if="{{isAdmin}}" class="vote-rankings-card">
+      <view class="vote-rankings-heading">
+        <view><view class="vote-form-kicker">ADMIN RANKINGS</view><view class="vote-rankings-title">本周投票榜单</view></view>
+        <view class="vote-admin-badge">管理员可见</view>
+      </view>
+      <view class="vote-rank-tabs">
+        <view class="vote-rank-tab {{rankTab === 'like' ? 'vote-rank-tab-active' : ''}}" data-tab="like" bindtap="onRankTab">喜欢榜</view>
+        <view class="vote-rank-tab {{rankTab === 'dislike' ? 'vote-rank-tab-active vote-rank-tab-dislike' : ''}}" data-tab="dislike" bindtap="onRankTab">讨厌榜</view>
+      </view>
+      <view wx:if="{{rankingsLoading}}" class="vote-ranking-state">榜单统计中…</view>
+      <view wx:elif="{{rankingsError}}" class="vote-ranking-state">{{rankingsError}}<view class="vote-retry" bindtap="loadRankings">重试</view></view>
+      <block wx:elif="{{rankTab === 'like'}}">
+        <view wx:if="{{!likeTop10.length}}" class="vote-ranking-state">本周还没有喜欢票</view>
+        <view wx:for="{{likeTop10}}" wx:key="openid" class="vote-ranking-row">
+          <view class="vote-ranking-number {{item.rank <= 3 ? 'vote-ranking-number-top' : ''}}">{{item.rank}}</view>
+          <view class="vote-ranking-name">{{item.nickname}}</view><view class="vote-ranking-votes">{{item.votes}} 票</view>
+        </view>
+      </block>
+      <block wx:else>
+        <view wx:if="{{!dislikeTop10.length}}" class="vote-ranking-state">本周还没有讨厌票</view>
+        <view wx:for="{{dislikeTop10}}" wx:key="openid" class="vote-ranking-row">
+          <view class="vote-ranking-number vote-ranking-number-dislike {{item.rank <= 3 ? 'vote-ranking-number-top' : ''}}">{{item.rank}}</view>
+          <view class="vote-ranking-name">{{item.nickname}}</view><view class="vote-ranking-votes">{{item.votes}} 票</view>
+        </view>
+      </block>
+    </view>
+  </block>
+</view>

@@ -413,6 +413,10 @@ Page({
     wx.navigateTo({ url: '/pages/season-points/season-points' });
   },
 
+  goWeeklyVote() {
+    wx.navigateTo({ url: '/pages/weekly-vote/weekly-vote' });
+  },
+
   /* 统一入口：按比赛当前状态决定落到报名页、选人页还是比赛页。 */
   openTournament(item) {
     if (!item) return;

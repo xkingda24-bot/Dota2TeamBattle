@@ -28,12 +28,14 @@
 .setup-desc { margin-top:5rpx; color:#9aa4b3; font-size:21rpx; }
 .setup-arrow { color:#d5b26e; font-size:42rpx; font-weight:200; line-height:1; }
 
+.home-feature-row { display:flex; align-items:stretch; gap:16rpx; margin-top:20rpx; }
 .season-points-banner {
+  flex:1;
   display:flex;
   align-items:center;
   justify-content:space-between;
   min-height:156rpx;
-  margin-top:20rpx;
+  margin-top:0;
   padding:20rpx 24rpx;
   border:1rpx solid rgba(224,181,111,.2);
   border-radius:16rpx;
@@ -52,6 +54,14 @@
 .season-points-badge { display:flex; align-items:center; justify-content:center; width:58rpx; height:58rpx; border:1rpx solid rgba(224,181,111,.34); border-radius:50%; color:#f0d394; background:rgba(224,181,111,.1); font-size:22rpx; font-weight:700; }
 .season-points-arrow { margin-left:14rpx; color:#d5b26e; font-size:42rpx; font-weight:300; line-height:1; }
 .season-points-banner-pressed { opacity:.76; transform:scale(.99); }
+.weekly-vote-entry { display:flex; flex:none; flex-direction:column; width:216rpx; min-height:156rpx; padding:20rpx; box-sizing:border-box; border:1rpx solid rgba(224,181,111,.24); border-radius:16rpx; background:radial-gradient(circle at 100% 0,rgba(211,153,75,.17),transparent 48%),linear-gradient(145deg,#202634,#121923 76%); box-shadow:0 10rpx 28rpx rgba(0,0,0,.16); }
+.weekly-vote-entry-wide { flex:1; width:auto; }
+.weekly-vote-kicker { color:#b08b52; font-size:16rpx; letter-spacing:2rpx; white-space:nowrap; }
+.weekly-vote-title { margin-top:7rpx; color:#f0dfbc; font-size:29rpx; font-weight:700; }
+.weekly-vote-desc { margin-top:8rpx; color:#9ca5b1; font-size:18rpx; line-height:1.45; }
+.weekly-vote-link { margin-top:auto; padding-top:10rpx; color:#e7c47f; font-size:21rpx; font-weight:600; }
+.weekly-vote-link text { margin-left:5rpx; font-size:28rpx; }
+.weekly-vote-entry-pressed { opacity:.76; transform:scale(.99); }
 
 .section-head { display:flex; align-items:flex-end; justify-content:space-between; margin:38rpx 4rpx 18rpx; }
 .section-title { margin-top:8rpx; color:#f0f1f3; font-size:34rpx; font-weight:700; }

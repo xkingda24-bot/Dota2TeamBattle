@@ -27,21 +27,29 @@
     <view class="setup-arrow">›</view>
   </view>
 
-  <!-- 赛季积分入口：独立于赛事列表，避免今日赛事为空时被误认为没有入口 -->
-  <view wx:if="{{seasonPointsVisible}}" class="season-points-banner" bindtap="goSeasonPoints" hover-class="season-points-banner-pressed">
-    <view class="season-points-banner-copy">
-      <view class="season-points-kicker">SEASON RANKING</view>
-      <view class="season-points-title">{{seasonPointsTitle}}</view>
-      <view class="season-points-summary">
-        <text class="season-points-value">{{seasonPointsValue}}</text>
-        <text class="season-points-unit">分</text>
-        <text class="season-points-rank">{{seasonPointsRankText}}</text>
+  <!-- 赛季积分与每周投票入口：独立于赛事列表，避免今日赛事为空时被误认为没有入口 -->
+  <view class="home-feature-row">
+    <view wx:if="{{seasonPointsVisible}}" class="season-points-banner" bindtap="goSeasonPoints" hover-class="season-points-banner-pressed">
+      <view class="season-points-banner-copy">
+        <view class="season-points-kicker">SEASON RANKING</view>
+        <view class="season-points-title">{{seasonPointsTitle}}</view>
+        <view class="season-points-summary">
+          <text class="season-points-value">{{seasonPointsValue}}</text>
+          <text class="season-points-unit">分</text>
+          <text class="season-points-rank">{{seasonPointsRankText}}</text>
+        </view>
+        <view class="season-points-desc">{{seasonPointsStatus}}</view>
       </view>
-      <view class="season-points-desc">{{seasonPointsStatus}}</view>
+      <view class="season-points-banner-side">
+        <view class="season-points-badge">{{seasonPointsQuarter}}</view>
+        <view class="season-points-arrow">›</view>
+      </view>
     </view>
-    <view class="season-points-banner-side">
-      <view class="season-points-badge">{{seasonPointsQuarter}}</view>
-      <view class="season-points-arrow">›</view>
+    <view class="weekly-vote-entry {{seasonPointsVisible ? '' : 'weekly-vote-entry-wide'}}" bindtap="goWeeklyVote" hover-class="weekly-vote-entry-pressed" aria-label="进入每周投票">
+      <view class="weekly-vote-kicker">WEEKLY VOTE</view>
+      <view class="weekly-vote-title">每周投票</view>
+      <view class="weekly-vote-desc">每周一票 · 本周可投</view>
+      <view class="weekly-vote-link">去投票 <text>›</text></view>
     </view>
   </view>
 

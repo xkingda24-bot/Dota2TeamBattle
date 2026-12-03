@@ -1,0 +1,54 @@
+/* pages/weekly-vote/weekly-vote.wxss - 每周投票 */
+.vote-page { min-height:100vh; padding:20rpx 24rpx calc(48rpx + constant(safe-area-inset-bottom)); padding-bottom:calc(48rpx + env(safe-area-inset-bottom)); box-sizing:border-box; background:radial-gradient(circle at 84% 1%,rgba(183,130,62,.12),transparent 32%),linear-gradient(180deg,#0d121b 0%,#0a0e15 58%,#0b1018 100%); }
+.vote-week-card { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; padding:26rpx; border:1rpx solid rgba(224,181,111,.25); border-radius:18rpx; background:radial-gradient(circle at 100% 0,rgba(214,164,78,.17),transparent 48%),linear-gradient(120deg,#1a2431,#121923 72%); box-shadow:0 12rpx 32rpx rgba(0,0,0,.18); }
+.vote-kicker,.vote-form-kicker { color:#b08b52; font-size:17rpx; font-weight:700; letter-spacing:2rpx; }
+.vote-week-title { margin-top:8rpx; color:#f0dfbc; font-size:36rpx; font-weight:700; }
+.vote-week-range { margin-top:10rpx; color:#aeb8c5; font-size:23rpx; }
+.vote-week-status { padding:8rpx 16rpx; border:1rpx solid rgba(141,150,163,.25); border-radius:20rpx; color:#aab3bf; background:rgba(141,150,163,.08); font-size:21rpx; }
+.vote-week-status-done { border-color:rgba(104,180,137,.3); color:#9ed2af; background:rgba(76,145,103,.1); }
+.vote-week-rule { width:100%; margin-top:20rpx; padding-top:18rpx; border-top:1rpx solid rgba(224,181,111,.12); color:#8f99a7; font-size:21rpx; }
+.vote-state-card { margin-top:22rpx; padding:60rpx 24rpx; border:1rpx solid rgba(224,181,111,.15); border-radius:16rpx; color:#a8b1bd; background:#141c27; text-align:center; font-size:25rpx; }
+.vote-retry { margin-top:18rpx; color:#e5bf79; font-size:24rpx; font-weight:600; }
+.vote-permission-tip { margin-top:20rpx; padding:18rpx 22rpx; border:1rpx solid rgba(218,158,91,.25); border-radius:12rpx; color:#d9b27b; background:rgba(199,128,59,.08); font-size:23rpx; line-height:1.6; }
+.vote-form-card { margin-top:20rpx; padding:24rpx; border:1rpx solid rgba(224,181,111,.2); border-radius:16rpx; background:linear-gradient(145deg,#172230,#111923 76%); box-shadow:0 10rpx 28rpx rgba(0,0,0,.14); }
+.vote-dislike-card { border-color:rgba(190,103,93,.2); }
+.vote-form-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16rpx; }
+.vote-form-title { margin-top:7rpx; color:#eee7da; font-size:31rpx; font-weight:700; }
+.vote-choice-actions { display:flex; flex:none; gap:10rpx; }
+.vote-choice-button { display:flex; align-items:center; justify-content:center; min-height:52rpx; padding:0 13rpx; box-sizing:border-box; border:1rpx solid rgba(199,165,102,.42); border-radius:9rpx; color:#d6b672; background:rgba(199,165,102,.06); font-size:20rpx; white-space:nowrap; }
+.vote-choice-cancel { border-color:rgba(190,120,105,.35); color:#c99a8e; background:rgba(166,75,68,.05); }
+.vote-selected { display:flex; align-items:center; margin-top:20rpx; padding:18rpx; border:1rpx solid rgba(222,183,108,.2); border-radius:12rpx; background:rgba(203,160,82,.07); }
+.vote-selected-dislike { border-color:rgba(195,103,94,.22); background:rgba(166,75,68,.07); }
+.vote-selected-mark { display:flex; flex:none; align-items:center; justify-content:center; width:56rpx; height:56rpx; border-radius:50%; color:#251a0b; background:linear-gradient(145deg,#efd79f,#b98943); font-size:23rpx; font-weight:700; }
+.vote-selected-dislike .vote-selected-mark { color:#f6e4df; background:linear-gradient(145deg,#a75b53,#69332f); }
+.vote-selected-copy { min-width:0; margin-left:16rpx; }
+.vote-selected-label { color:#929daa; font-size:19rpx; }
+.vote-selected-name { overflow:hidden; margin-top:4rpx; color:#f0dfbc; font-size:28rpx; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.vote-search-input { height:82rpx; margin-top:20rpx; padding:0 22rpx; box-sizing:border-box; border:1rpx solid rgba(145,157,173,.2); border-radius:12rpx; color:#e8edf2; background:#0f1620; font-size:25rpx; }
+.vote-placeholder { color:#687485; }
+.vote-candidate-panel { max-height:480rpx; margin-top:12rpx; overflow:hidden; border:1rpx solid rgba(145,157,173,.16); border-radius:12rpx; background:#101720; }
+.vote-candidate { display:flex; align-items:center; justify-content:space-between; min-height:82rpx; padding:0 20rpx; border-bottom:1rpx solid rgba(145,157,173,.1); }
+.vote-candidate-pressed { background:rgba(224,181,111,.08); }
+.vote-candidate-name { overflow:hidden; flex:1; color:#dbe2e9; font-size:25rpx; text-overflow:ellipsis; white-space:nowrap; }
+.vote-candidate-action { flex:none; margin-left:16rpx; color:#d8b46f; font-size:22rpx; }
+.vote-candidate-state { padding:34rpx 20rpx; color:#7f8a99; text-align:center; font-size:23rpx; }
+.vote-load-more { padding:22rpx; color:#d8b46f; text-align:center; font-size:23rpx; }
+.vote-save-status { margin-top:22rpx; color:#9caa98; text-align:center; font-size:22rpx; line-height:1.6; }
+.vote-save-error { padding:16rpx 20rpx; border:1rpx solid rgba(190,103,93,.28); border-radius:10rpx; color:#dfa098; background:rgba(166,75,68,.07); }
+.vote-save-retry { display:block; margin-top:7rpx; color:#edcf92; font-weight:600; }
+.vote-privacy-tip { margin-top:14rpx; color:#737f8e; text-align:center; font-size:20rpx; line-height:1.6; }
+.vote-rankings-card { margin-top:30rpx; padding:24rpx; border:1rpx solid rgba(224,181,111,.24); border-radius:16rpx; background:linear-gradient(145deg,#18212e,#111923 76%); }
+.vote-rankings-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12rpx; }
+.vote-rankings-title { margin-top:7rpx; color:#eee7da; font-size:31rpx; font-weight:700; }
+.vote-admin-badge { flex:none; padding:7rpx 12rpx; border:1rpx solid rgba(224,181,111,.25); border-radius:16rpx; color:#c7a566; font-size:18rpx; }
+.vote-rank-tabs { display:flex; gap:12rpx; margin-top:22rpx; padding:6rpx; border-radius:12rpx; background:#0e151e; }
+.vote-rank-tab { flex:1; padding:17rpx 0; border-radius:9rpx; color:#8f9aa8; text-align:center; font-size:25rpx; }
+.vote-rank-tab-active { color:#edcf92; background:rgba(205,164,88,.14); font-weight:600; }
+.vote-rank-tab-dislike { color:#dfa098; background:rgba(166,75,68,.15); }
+.vote-ranking-row { display:flex; align-items:center; min-height:88rpx; border-bottom:1rpx solid rgba(145,157,173,.1); }
+.vote-ranking-number { display:flex; flex:none; align-items:center; justify-content:center; width:46rpx; height:46rpx; border-radius:50%; color:#9ca6b3; background:rgba(145,157,173,.09); font-size:22rpx; font-weight:600; }
+.vote-ranking-number-top { color:#251a0b; background:linear-gradient(145deg,#efd79f,#b98943); }
+.vote-ranking-number-dislike.vote-ranking-number-top { color:#f6e4df; background:linear-gradient(145deg,#a75b53,#69332f); }
+.vote-ranking-name { overflow:hidden; flex:1; margin-left:16rpx; color:#dfe5eb; font-size:26rpx; text-overflow:ellipsis; white-space:nowrap; }
+.vote-ranking-votes { flex:none; margin-left:16rpx; color:#e2bd78; font-size:25rpx; font-weight:600; }
+.vote-ranking-state { padding:44rpx 20rpx; color:#7f8a99; text-align:center; font-size:23rpx; }
