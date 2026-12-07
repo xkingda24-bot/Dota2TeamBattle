@@ -90,6 +90,10 @@ async function main() {
   assert.strictEqual(result.success, false, '普通用户不能读取榜单');
   assert.strictEqual(voteQueryCount, 0, '权限拒绝后不能读取投票集合');
 
+  result = await actions.getWeeklyVoteRankings({ weekOffset: -1 });
+  assert.strictEqual(result.success, false, '普通用户不能读取历史榜单');
+  assert.strictEqual(voteQueryCount, 0, '历史榜单权限拒绝后也不能读取投票集合');
+
   result = await actions.searchWeeklyVoteUsers({ keyword: '', pageSize: 20 });
   assert.strictEqual(result.success, true);
   assert.deepStrictEqual(result.data.users.map((user) => user.openid), ['user-a', 'user-b', 'user-c']);
@@ -153,6 +157,32 @@ async function main() {
   assert.strictEqual(result.data.likeTop10[0].openid, 'user-c');
   assert.strictEqual(result.data.likeTop10[0].votes, 1);
   assert.strictEqual(result.data.dislikeTop10[0].openid, 'user-a');
+
+  const previousWeek = getWeeklyVoteWindow(Date.now() - 7 * 24 * 60 * 60 * 1000).weekId;
+  votes[previousWeek + '_old-1'] = {
+    _id: previousWeek + '_old-1', weekId: previousWeek, voterOpenid: 'old-1', likeOpenid: 'user-b', dislikeOpenid: 'user-c',
+  };
+  votes[previousWeek + '_old-2'] = {
+    _id: previousWeek + '_old-2', weekId: previousWeek, voterOpenid: 'old-2', likeOpenid: 'user-b', dislikeOpenid: '',
+  };
+  result = await actions.getWeeklyVoteRankings({ weekOffset: -1 });
+  assert.strictEqual(result.success, true, '管理员可以查询上一周榜单');
+  assert.strictEqual(result.data.week.weekId, previousWeek);
+  assert.strictEqual(result.data.weekOffset, -1);
+  assert.strictEqual(result.data.likeTop10.length, 1, '历史榜单不能混入本周投票');
+  assert.strictEqual(result.data.likeTop10[0].openid, 'user-b');
+  assert.strictEqual(result.data.likeTop10[0].votes, 2);
+  assert.strictEqual(result.data.dislikeTop10[0].openid, 'user-c');
+  assert.strictEqual(result.data.dislikeTop10[0].votes, 1);
+  result = await actions.getWeeklyVoteRankings({ weekOffset: 0 });
+  assert.strictEqual(result.data.week.weekId, currentWeek, '偏移为 0 时仍查询本周');
+  assert.strictEqual(result.data.likeTop10[0].openid, 'user-c');
+  const queriesBeforeInvalidWeek = voteQueryCount;
+  result = await actions.getWeeklyVoteRankings({ weekOffset: 1 });
+  assert.strictEqual(result.success, false, '不能查询未来周榜单');
+  result = await actions.getWeeklyVoteRankings({ weekOffset: -1.5 });
+  assert.strictEqual(result.success, false, '周偏移必须是整数');
+  assert.strictEqual(voteQueryCount, queriesBeforeInvalidWeek, '无效周参数不能触发投票查询');
 
   result = await actions.cancelWeeklyVote({ type: 'invalid' });
   assert.strictEqual(result.success, false);

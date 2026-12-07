@@ -23,6 +23,11 @@ Page({
     canVote: false,
     isAdmin: false,
     weekText: '',
+    viewingHistory: false,
+    rankingWeekOffset: 0,
+    rankingLoadedWeekOffset: 0,
+    rankingWeekId: '',
+    rankingWeekText: '',
     myVote: null,
     likeChoice: null,
     dislikeChoice: null,
@@ -82,6 +87,11 @@ Page({
         canVote: !!result.canVote,
         isAdmin: !!result.isAdmin,
         weekText: formatWeekText(result.week),
+        viewingHistory: false,
+        rankingWeekOffset: 0,
+        rankingLoadedWeekOffset: 0,
+        rankingWeekId: result.week && result.week.weekId || '',
+        rankingWeekText: formatWeekText(result.week),
         myVote,
         likeChoice: myVote ? myVote.like : null,
         dislikeChoice: myVote ? myVote.dislike : null,
@@ -317,14 +327,54 @@ Page({
     if (tab === 'like' || tab === 'dislike') this.setData({ rankTab: tab });
   },
 
+  onPreviousWeek() {
+    if (!this.data.isAdmin) return null;
+    this.setData({ rankingWeekOffset: this.data.rankingWeekOffset - 1 });
+    return this.loadRankings();
+  },
+
+  onNextWeek() {
+    if (!this.data.isAdmin || this.data.rankingWeekOffset >= 0) return null;
+    this.setData({ rankingWeekOffset: this.data.rankingWeekOffset + 1 });
+    return this.loadRankings();
+  },
+
+  onCurrentWeek() {
+    if (!this.data.isAdmin) return null;
+    if (this.data.rankingWeekOffset === 0) {
+      this.setData({ viewingHistory: false });
+      return null;
+    }
+    this.setData({ rankingWeekOffset: 0 });
+    return this.loadRankings();
+  },
+
   loadRankings() {
     if (!this.data.isAdmin) return Promise.resolve();
+    const weekOffset = this.data.rankingWeekOffset;
     const requestId = ++this._rankingRequestId;
-    this.setData({ rankingsLoading: true, rankingsError: '' });
-    return api.call('getWeeklyVoteRankings').then((result) => {
+    const loadingPatch = {
+      rankingsLoading: true,
+      rankingsError: '',
+      viewingHistory: weekOffset < 0,
+    };
+    if (this.data.rankingLoadedWeekOffset !== weekOffset) {
+      Object.assign(loadingPatch, {
+        rankingWeekId: '',
+        rankingWeekText: '',
+        likeTop10: [],
+        dislikeTop10: [],
+      });
+    }
+    this.setData(loadingPatch);
+    return api.call('getWeeklyVoteRankings', { weekOffset }).then((result) => {
       if (!this._alive || !this.data.isAdmin || requestId !== this._rankingRequestId) return;
       this.setData({
         rankingsLoading: false,
+        rankingLoadedWeekOffset: weekOffset,
+        rankingWeekId: result.week && result.week.weekId || '',
+        rankingWeekText: formatWeekText(result.week),
+        viewingHistory: weekOffset < 0,
         likeTop10: result.likeTop10 || [],
         dislikeTop10: result.dislikeTop10 || [],
       });

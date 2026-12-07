@@ -1,7 +1,7 @@
 <!-- pages/weekly-vote/weekly-vote.wxml - 每周投票 -->
 <nav-bar title="每周投票" />
 <view class="vote-page">
-  <view class="vote-week-card">
+  <view wx:if="{{!viewingHistory}}" class="vote-week-card">
     <view>
       <view class="vote-kicker">WEEKLY VOTE</view>
       <view class="vote-week-title">本周投票</view>
@@ -18,6 +18,7 @@
   </view>
 
   <block wx:else>
+    <block wx:if="{{!viewingHistory}}">
     <view wx:if="{{!canVote}}" class="vote-permission-tip">请先在「我的」中设置昵称，再参与每周投票。</view>
 
     <view class="vote-form-card vote-like-card">
@@ -84,12 +85,22 @@
     <view wx:elif="{{saveError}}" class="vote-save-status vote-save-error" bindtap="retryPendingOperation">{{failedOperation === 'cancel' ? '取消投票失败' : '自动保存失败'}}：{{saveError}}<text class="vote-save-retry">点击重试</text></view>
     <view wx:elif="{{myVote}}" class="vote-save-status">本周投票已自动保存，可继续补选或修改</view>
     <view class="vote-privacy-tip">你的投票对象仅自己可见，其他普通用户无法查看。</view>
+    </block>
 
     <view wx:if="{{isAdmin}}" class="vote-rankings-card">
       <view class="vote-rankings-heading">
-        <view><view class="vote-form-kicker">ADMIN RANKINGS</view><view class="vote-rankings-title">本周投票榜单</view></view>
+        <view><view class="vote-form-kicker">ADMIN RANKINGS</view><view class="vote-rankings-title">{{viewingHistory ? '历史投票榜单' : '本周投票榜单'}}</view></view>
         <view class="vote-admin-badge">管理员可见</view>
       </view>
+      <view class="vote-ranking-week-nav">
+        <view class="vote-ranking-week-button" bindtap="onPreviousWeek" role="button" aria-label="查看上一周">‹ 上一周</view>
+        <view class="vote-ranking-week-current">
+          <view class="vote-ranking-week-id">{{rankingWeekId}}</view>
+          <view class="vote-ranking-week-range">{{rankingWeekText || weekText}}</view>
+        </view>
+        <view class="vote-ranking-week-button {{rankingWeekOffset >= 0 ? 'vote-ranking-week-button-disabled' : ''}}" bindtap="onNextWeek" role="button" aria-label="查看下一周">下一周 ›</view>
+      </view>
+      <view wx:if="{{viewingHistory}}" class="vote-current-week-button" bindtap="onCurrentWeek" role="button">返回本周</view>
       <view class="vote-rank-tabs">
         <view class="vote-rank-tab {{rankTab === 'like' ? 'vote-rank-tab-active' : ''}}" data-tab="like" bindtap="onRankTab">喜欢榜</view>
         <view class="vote-rank-tab {{rankTab === 'dislike' ? 'vote-rank-tab-active vote-rank-tab-dislike' : ''}}" data-tab="dislike" bindtap="onRankTab">讨厌榜</view>
@@ -97,14 +108,14 @@
       <view wx:if="{{rankingsLoading}}" class="vote-ranking-state">榜单统计中…</view>
       <view wx:elif="{{rankingsError}}" class="vote-ranking-state">{{rankingsError}}<view class="vote-retry" bindtap="loadRankings">重试</view></view>
       <block wx:elif="{{rankTab === 'like'}}">
-        <view wx:if="{{!likeTop10.length}}" class="vote-ranking-state">本周还没有喜欢票</view>
+        <view wx:if="{{!likeTop10.length}}" class="vote-ranking-state">{{viewingHistory ? '该周还没有喜欢票' : '本周还没有喜欢票'}}</view>
         <view wx:for="{{likeTop10}}" wx:key="openid" class="vote-ranking-row">
           <view class="vote-ranking-number {{item.rank <= 3 ? 'vote-ranking-number-top' : ''}}">{{item.rank}}</view>
           <view class="vote-ranking-name">{{item.nickname}}</view><view class="vote-ranking-votes">{{item.votes}} 票</view>
         </view>
       </block>
       <block wx:else>
-        <view wx:if="{{!dislikeTop10.length}}" class="vote-ranking-state">本周还没有讨厌票</view>
+        <view wx:if="{{!dislikeTop10.length}}" class="vote-ranking-state">{{viewingHistory ? '该周还没有讨厌票' : '本周还没有讨厌票'}}</view>
         <view wx:for="{{dislikeTop10}}" wx:key="openid" class="vote-ranking-row">
           <view class="vote-ranking-number vote-ranking-number-dislike {{item.rank <= 3 ? 'vote-ranking-number-top' : ''}}">{{item.rank}}</view>
           <view class="vote-ranking-name">{{item.nickname}}</view><view class="vote-ranking-votes">{{item.votes}} 票</view>

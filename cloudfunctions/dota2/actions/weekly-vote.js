@@ -10,6 +10,8 @@ const {
   buildWeeklyRankings,
 } = require('../weekly-vote');
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 const VOTE_USER_FIELDS = {
   _id: true,
   _openid: true,
@@ -27,7 +29,7 @@ async function findOwnVote(weekId, voterOpenid) {
   return result.data && result.data.length ? result.data[0] : null;
 }
 
-async function findAllCurrentVotes(weekId) {
+async function findAllVotesByWeek(weekId) {
   const records = [];
   let offset = 0;
   while (true) {
@@ -188,17 +190,24 @@ module.exports = {
     });
   },
 
-  async getWeeklyVoteRankings() {
+  async getWeeklyVoteRankings(event) {
     const openid = getOpenId();
     if (!(await isAdmin(openid))) return fail('只有管理员和超级管理员可以查看投票榜单');
-    const week = getWeeklyVoteWindow(Date.now());
-    const votes = await findAllCurrentVotes(week.weekId);
+    const weekOffset = Number(event && event.weekOffset !== undefined ? event.weekOffset : 0);
+    if (!Number.isInteger(weekOffset) || weekOffset > 0) return fail('历史周参数无效');
+    let week;
+    try {
+      week = getWeeklyVoteWindow(Date.now() + weekOffset * WEEK_MS);
+    } catch (error) {
+      return fail('历史周参数无效');
+    }
+    const votes = await findAllVotesByWeek(week.weekId);
     const targetOpenids = Array.from(new Set(votes.reduce((ids, vote) => {
       if (vote.likeOpenid) ids.push(vote.likeOpenid);
       if (vote.dislikeOpenid) ids.push(vote.dislikeOpenid);
       return ids;
     }, [])));
     const users = await getUsersByOpenids(targetOpenids, VOTE_USER_FIELDS);
-    return ok(Object.assign({ week }, buildWeeklyRankings(votes, users)));
+    return ok(Object.assign({ week, weekOffset }, buildWeeklyRankings(votes, users)));
   },
 };

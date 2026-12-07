@@ -18,6 +18,8 @@ assert(wxml.includes('wx:if="{{!likeChoice || likeReselecting}}" class="vote-sea
 assert(!wxml.includes('更新本周投票') && !wxml.includes('提交本周投票') && !wxml.includes('vote-submit'), '不再显示手动提交按钮');
 assert(wxml.includes('bindtap="retryPendingOperation"'), '保存或取消失败后提供对应的重试入口');
 assert(wxml.includes('wx:if="{{isAdmin}}" class="vote-rankings-card"'), '榜单仅管理员渲染');
+['onPreviousWeek', 'onNextWeek', 'onCurrentWeek', '上一周', '下一周', '返回本周'].forEach((text) => assert(wxml.includes(text)), '管理员榜单提供历史周切换和返回本周');
+assert(wxml.includes('wx:if="{{!viewingHistory}}"'), '历史榜单模式隐藏本周投票区域');
 
 let apiHandler = async () => ({});
 const originalLoad = Module._load;
@@ -83,6 +85,44 @@ async function main() {
   await definition.bootstrap.call(admin);
   assert.strictEqual(admin.data.likeTop10.length, 1);
   assert.strictEqual(admin.data.dislikeTop10.length, 1);
+
+  const rankingCalls = [];
+  const rankingResolvers = [];
+  apiHandler = (action, data) => {
+    assert.strictEqual(action, 'getWeeklyVoteRankings');
+    rankingCalls.push(data);
+    return new Promise((resolve) => { rankingResolvers.push(resolve); });
+  };
+  const history = createPage({ isAdmin: true, weekText: '本周日期', rankingWeekId: '2026-W50' });
+  const initialRanking = history.loadRankings();
+  assert.deepStrictEqual(rankingCalls[0], { weekOffset: 0 }, '默认仍加载本周榜单');
+  rankingResolvers[0]({ week: { weekId: '2026-W50', startAt: 0, endAt: 7 * 86400000 }, weekOffset: 0, likeTop10: [{ openid: 'current', nickname: '本周', votes: 1 }], dislikeTop10: [] });
+  await initialRanking;
+  const oldHistoryRequest = definition.onPreviousWeek.call(history);
+  const latestHistoryRequest = definition.onPreviousWeek.call(history);
+  assert.deepStrictEqual(rankingCalls.map((call) => call.weekOffset), [0, -1, -2]);
+  assert.strictEqual(history.data.viewingHistory, true, '进入历史周时隐藏本周投票区');
+  rankingResolvers[2]({ week: { weekId: '2026-W48', startAt: 0, endAt: 7 * 86400000 }, weekOffset: -2, likeTop10: [{ openid: 'latest', nickname: '目标周', votes: 2 }], dislikeTop10: [] });
+  await latestHistoryRequest;
+  rankingResolvers[1]({ week: { weekId: '2026-W49', startAt: 0, endAt: 7 * 86400000 }, weekOffset: -1, likeTop10: [{ openid: 'stale', nickname: '旧响应', votes: 1 }], dislikeTop10: [] });
+  await oldHistoryRequest;
+  assert.strictEqual(history.data.rankingWeekId, '2026-W48', '旧周响应不能覆盖后选的历史周');
+  assert.strictEqual(history.data.likeTop10[0].openid, 'latest');
+  assert.strictEqual(history.data.rankingLoadedWeekOffset, -2);
+  const nextWeekRequest = definition.onNextWeek.call(history);
+  assert.strictEqual(rankingCalls[3].weekOffset, -1);
+  rankingResolvers[3]({ week: { weekId: '2026-W49', startAt: 0, endAt: 7 * 86400000 }, weekOffset: -1, likeTop10: [], dislikeTop10: [] });
+  await nextWeekRequest;
+  assert.strictEqual(history.data.rankingWeekId, '2026-W49');
+  const currentWeekRequest = definition.onCurrentWeek.call(history);
+  assert.strictEqual(rankingCalls[4].weekOffset, 0, '返回本周重新加载当前周榜单');
+  rankingResolvers[4]({ week: { weekId: '2026-W50', startAt: 0, endAt: 7 * 86400000 }, weekOffset: 0, likeTop10: [{ openid: 'current', nickname: '本周', votes: 1 }], dislikeTop10: [] });
+  await currentWeekRequest;
+  assert.strictEqual(history.data.viewingHistory, false);
+  assert.strictEqual(history.data.rankingWeekId, '2026-W50');
+  const rankingCallCount = rankingCalls.length;
+  assert.strictEqual(definition.onNextWeek.call(history), null, '当前周不能继续查看未来周');
+  assert.strictEqual(rankingCalls.length, rankingCallCount);
 
   let resolveOld;
   let resolveLatest;
