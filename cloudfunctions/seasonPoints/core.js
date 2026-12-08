@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 const RULE_VERSION = 'points-v2';
-const SUPPORTED_TEAM_COUNTS = [4, 8, 16];
+const SUPPORTED_TEAM_COUNTS = [2, 4, 6, 8, 16];
 
 const SEASONS = [
   { seasonId: '2026Q1', label: '2026 Q1', startAt: Date.parse('2026-01-01T00:00:00+08:00'), endAt: Date.parse('2026-04-01T00:00:00+08:00') },
@@ -15,12 +15,16 @@ const SEASONS = [
  *
  * points-v2 起全员正分：最后一名也是加分，不再有扣分。
  * 单场赛事的合计按队伍数固定，参赛人均收益约 12-18 分：
- *   4 队 1+1+1+1      → 60 + 35 + 15 + 15     = 125
- *   8 队 1+1+2+4      → 120 + 70 + 45×2 + 15×4 = 340
- *   16 队 1+1+2+12    → 200 + 120 + 75×2 + 20×12 = 710
+ *   2 队 1+1            → 30 + 20                       = 50
+ *   4 队 1+1+1+1        → 60 + 35 + 15 + 15             = 125
+ *   6 队 1+1+2+2        → 90 + 50 + 30×2 + 15×2         = 230
+ *   8 队 1+1+2+4        → 120 + 70 + 45×2 + 15×4        = 340
+ *   16 队 1+1+2+12      → 200 + 120 + 75×2 + 20×12      = 710
  */
 const SCORE_UNITS = {
+  2: { champion: 30, runnerUp: 20, thirdOrFourth: null, other: null },
   4: { champion: 60, runnerUp: 35, thirdOrFourth: 15, other: null },
+  6: { champion: 90, runnerUp: 50, thirdOrFourth: 30, other: 15 },
   8: { champion: 120, runnerUp: 70, thirdOrFourth: 45, other: 15 },
   16: { champion: 200, runnerUp: 120, thirdOrFourth: 75, other: 20 },
 };
@@ -28,12 +32,16 @@ const SCORE_UNITS = {
 /**
  * 单败排位赛的分表：3、4、5、6 名各有独立分值（双败 / 单败仍用上面的四档表）。
  * 同样是全员正分、表值即分数，单场合计为一个固定正数：
- *   4 队  1+1+1+1        → 60 + 35 + 25 + 15 = 135
- *   8 队  1+1+1+1+2+2    → 120 + 75 + 55 + 40 + 25×2 + 15×2 = 370
+ *   2 队  1+1             → 30 + 20 = 50
+ *   4 队  1+1+1+1         → 60 + 35 + 25 + 15 = 135
+ *   6 队  1+1+1+1+1+1     → 90 + 55 + 40 + 30 + 20 + 15 = 250
+ *   8 队  1+1+1+1+2+2     → 120 + 75 + 55 + 40 + 25×2 + 15×2 = 370
  *   16 队 1+1+1+1+2+2+4+4 → 200 + 125 + 90 + 65 + 45×2 + 30×2 + 20×4 + 10×4 = 750
  */
 const SCORE_UNITS_SINGLE_RANK = {
+  2: { 1: 30, 2: 20 },
   4: { 1: 60, 2: 35, 3: 25, 4: 15 },
+  6: { 1: 90, 2: 55, 3: 40, 4: 30, 5: 20, 6: 15 },
   8: { 1: 120, 2: 75, 3: 55, 4: 40, 5: 25, 6: 15 },
   16: { 1: 200, 2: 125, 3: 90, 4: 65, 5: 45, 6: 30, 9: 20, 10: 10 },
 };
@@ -166,7 +174,7 @@ function buildSettlementPlan(tournament, standings, options) {
 
   const teamCount = Number(source.N);
   if (SUPPORTED_TEAM_COUNTS.indexOf(teamCount) < 0) {
-    throw validationError('UNSUPPORTED_TEAM_COUNT', '当前积分规则仅支持 4、8、16 支队伍');
+    throw validationError('UNSUPPORTED_TEAM_COUNT', '当前积分规则仅支持 2、4、6、8、16 支队伍');
   }
   if (!standings || standings.complete !== true || !Array.isArray(standings.items) || standings.items.length !== teamCount) {
     throw validationError('INCOMPLETE_STANDINGS', '赛事最终名次不完整，暂不能结算积分');

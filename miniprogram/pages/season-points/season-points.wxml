@@ -182,14 +182,14 @@
       <view class="rule-mark">05</view>
       <view class="rule-copy">
         <view class="rule-title">结算条件</view>
-        <view class="rule-desc">只自动结算 4、8、16 队、全部场次打完并归档的赛事；每队参赛人数不一致时暂不自动结算，原表未定义的“平摊额”不计入本版规则。</view>
+        <view class="rule-desc">只自动结算 2、4、6、8、16 队、全部场次打完、最终名次完整并归档的赛事；每队参赛人数不一致时暂不自动结算，原表未定义的“平摊额”不计入本版规则。</view>
       </view>
     </view>
     <view class="rule-row">
       <view class="rule-mark">06</view>
       <view class="rule-copy">
         <view class="rule-title">每场赛事人人有分，名次越高分越多</view>
-        <view class="rule-desc">最后一名也是加分，只是少一点；单场合计随队伍数固定（4 队 125、8 队 340、16 队 710；单败排位赛 135 / 370 / 750；CBF交叉突围赛 400），不再有扣分。</view>
+        <view class="rule-desc">最后一名也是加分，只是少一点；单场合计随队伍数固定（2 队 50、4 队 125、6 队 230、8 队 340、16 队 710；单败排位赛 50 / 135 / 250 / 370 / 750；CBF交叉突围赛 400），不再有扣分。</view>
       </view>
     </view>
     <block wx:for="{{scoreRules}}" wx:key="title" wx:for-item="table">
@@ -205,7 +205,7 @@
         </view>
       </view>
     </block>
-    <view class="rule-note">当前只自动结算 4、8、16 队的已归档赛事；其他队伍数需要后续明确新规则。</view>
+    <view class="rule-note">当前自动结算 2、4、6、8、16 队且最终名次完整的已归档赛事；其他队伍数需要后续明确新规则。</view>
   </view>
 
   <view class="season-page-footer">GLHF <text>·</text> GOOD LUCK, HAVE FUN</view>

@@ -141,10 +141,10 @@ async function main() {
   assert.strictEqual(getSeasonByTimestamp(SEASONS[0].endAt).seasonId, '2026Q2');
   assert.strictEqual(getSeasonByTimestamp(SEASONS[3].endAt), null);
 
-  // points-v2：表值即分数，全员正分，单场合计按队伍数固定（4 队 125 / 8 队 340 / 16 队 710，
-  // 这里每队 2 条流水，所以净额是这些值 ×2）
-  const doubleNetUnits = { 4: 250, 8: 680, 16: 1420 };
-  for (const teamCount of [4, 8, 16]) {
+  // points-v2：表值即分数，全员正分，单场合计按队伍数固定
+  // （2 队 50 / 4 队 125 / 6 队 230 / 8 队 340 / 16 队 710；这里每队 2 条流水，所以净额 ×2）
+  const doubleNetUnits = { 2: 100, 4: 250, 6: 460, 8: 680, 16: 1420 };
+  for (const teamCount of [2, 4, 6, 8, 16]) {
     const planData = makeTournament(teamCount, false);
     const plan = buildSettlementPlan(planData.tournament, planData.standings, { now: 100 });
     assert.strictEqual(plan.seasonId, '2026Q4');
@@ -159,6 +159,15 @@ async function main() {
   const singlePlan = buildSettlementPlan(fourTeamSingle.tournament, fourTeamSingle.standings);
   assert.strictEqual(singlePlan.entries.filter((entry) => entry.rank === 3 || entry.rank === 4).length, 4);
   assert(singlePlan.entries.filter((entry) => entry.rank === 3 || entry.rank === 4).every((entry) => entry.deltaUnits === 15));
+  assert.strictEqual(unitsForRank(2, 1), 30);
+  assert.strictEqual(unitsForRank(2, 2), 20);
+  assert.strictEqual(unitsForRank(2, 3), null);
+  assert.strictEqual(unitsForRank(6, 1), 90);
+  assert.strictEqual(unitsForRank(6, 2), 50);
+  assert.strictEqual(unitsForRank(6, 3), 30);
+  assert.strictEqual(unitsForRank(6, 4), 30);
+  assert.strictEqual(unitsForRank(6, 5), 15);
+  assert.strictEqual(unitsForRank(6, 6), 15);
   assert.strictEqual(unitsForRank(8, 4), 45);
   assert.strictEqual(unitsForRank(16, 3), 75);
   assert.strictEqual(unitsForRank(16, 5), 20);
@@ -184,9 +193,9 @@ async function main() {
   const nullableMmrPlan = buildSettlementPlan(invalidRankData.tournament, nullableMmrStandings);
   assert.strictEqual(nullableMmrPlan.entries.find((entry) => entry.openid === 'captain-0').mmr, null);
 
-  const unsupported = makeTournament(6, false);
+  const unsupported = makeTournament(5, false);
   assert.throws(() => buildSettlementPlan(unsupported.tournament, unsupported.standings), (error) => {
-    assert.match(error.message, /仅支持 4、8、16/);
+    assert.match(error.message, /仅支持 2、4、6、8、16/);
     assert.strictEqual(error.code, 'UNSUPPORTED_TEAM_COUNT');
     return true;
   });
@@ -212,16 +221,26 @@ async function main() {
   assert.strictEqual(unitsForRank(8, 4, 'single'), 45);
 
   const singleRankExpectedUnits = {
+    2: { 1: 30, 2: 20 },
     4: { 1: 60, 2: 35, 3: 25, 4: 15 },
+    6: { 1: 90, 2: 55, 3: 40, 4: 30, 5: 20, 6: 15 },
     8: { 1: 120, 2: 75, 3: 55, 4: 40, 5: 25, 6: 15 },
     16: { 1: 200, 2: 125, 3: 90, 4: 65, 5: 45, 6: 30, 9: 20, 10: 10 },
   };
-  const singleRankNetUnits = { 4: 270, 8: 740, 16: 1500 };
+  const singleRankNetUnits = { 2: 100, 4: 270, 6: 500, 8: 740, 16: 1500 };
   Object.keys(singleRankExpectedUnits).forEach((key) => {
     const teamCount = Number(key);
     const data = makeSingleRankTournament(teamCount);
-    assert(data.standings.complete, teamCount + ' 队单败排位赛应能算完整名次');
-    const plan = buildSettlementPlan(data.tournament, data.standings, { now: 100 });
+    if (teamCount !== 6) assert(data.standings.complete, teamCount + ' 队单败排位赛应能算完整名次');
+    // 6 队既有排位赛程含轮空，不能自动产生完整名次；这里构造完整名次，单独验证新增积分映射。
+    const standings = teamCount === 6 ? {
+      complete: true,
+      items: data.standings.items.slice().sort((a, b) => a.teamId.localeCompare(b.teamId)).map((item, index) => Object.assign({}, item, {
+        rank: index + 1,
+        label: index === 0 ? '冠军' : index === 1 ? '亚军' : '第' + (index + 1) + '名',
+      })),
+    } : data.standings;
+    const plan = buildSettlementPlan(data.tournament, standings, { now: 100 });
     assert.strictEqual(plan.expectedNetUnits, singleRankNetUnits[teamCount], teamCount + ' 队单败排位赛合计应为固定正数');
     assert(plan.entries.every((entry) => entry.deltaUnits > 0), teamCount + ' 队单败排位赛每条流水都必须是正分');
     // 每队 1 名队长 + 1 名队员 → 每条名次各 2 条流水，且同一名次的分值必须一致
@@ -299,7 +318,7 @@ async function main() {
   // 非法入参：page 非数字、pageSize 缺失、上限缺失时回落到默认
   assert.deepStrictEqual(leaderboardWindow(80, 'x', 0, 0),
     { totalPlayers: 80, shownPlayers: 30, totalPages: 30, page: 1, skip: 0, limit: 1 });
-  console.log('Season points core tests passed for quarter boundaries, 4/8/16-team all-positive scoring, roster validation, idempotent ledger writes, resumable settle ranges, and the 30-player leaderboard window.');
+  console.log('Season points core tests passed for quarter boundaries, 2/4/6/8/16-team all-positive scoring, roster validation, idempotent ledger writes, resumable settle ranges, and the 30-player leaderboard window.');
 }
 
 main().catch((error) => {
