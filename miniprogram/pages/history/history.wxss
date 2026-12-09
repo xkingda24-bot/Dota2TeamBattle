@@ -202,6 +202,7 @@ page {
   font-size: 23rpx;
 }
 .page-number-active { border-color: rgba(224, 181, 111, .72); color: #f0d39b; background: rgba(224, 181, 111, .16); font-weight: 700; }
+.page-number-ellipsis { width: 32rpx; border-color: transparent; color: #707c8c; background: transparent; }
 .page-number-disabled { opacity: .55; }
 .page-size { margin-top: 9rpx; color: #707c8c; font-size: 20rpx; }
 .ph { color: #6f7a89; }

@@ -1,8 +1,8 @@
 /**
  * 历史赛事查询参数归一化（不依赖数据库，便于单测）。
  *
- * 分页用 createdAt 游标，不用 skip：历史越多、被过滤的已删/已结算记录越多，
- * skip 的翻页成本会线性增长；游标查询每一页只读一页数据。
+ * 新版数字页码用 page + skip 支持任意跳页；旧客户端仍可传 createdAt 游标。
+ * page = 0 表示旧游标模式，保证云函数先发布时旧页面仍能正常翻页。
  */
 const { getSeasonById } = require('./season-window');
 
@@ -23,6 +23,9 @@ function describeHistoryQuery(options) {
   const todayStart = Number(opts.todayStart) || 0;
   const cursorCreatedAt = Number(opts.cursorCreatedAt) || 0;
   const cursorId = String(opts.cursorId || '').trim();
+  const rawPage = Number(opts.page);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 0;
+  const includeTotal = opts.includeTotal === true;
   const keyword = String(opts.keyword || '').trim().slice(0, MAX_KEYWORD);
   const seasonId = String(opts.seasonId || '').trim();
 
@@ -41,6 +44,8 @@ function describeHistoryQuery(options) {
     todayStart,
     cursorCreatedAt,
     cursorId,
+    page,
+    includeTotal,
     keyword,
     regexp: keyword ? escapeRegExp(keyword) : '',
     seasonId: season ? season.seasonId : '',

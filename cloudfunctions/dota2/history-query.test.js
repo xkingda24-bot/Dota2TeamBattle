@@ -11,6 +11,7 @@ function assert(condition, message) {
 const defaults = describeHistoryQuery({});
 assert(defaults.limit === DEFAULT_LIMIT, '默认分页大小错误');
 assert(defaults.todayStart === 0 && defaults.cursorCreatedAt === 0 && defaults.cursorId === '', '默认游标应为空');
+assert(defaults.page === 0 && defaults.includeTotal === false, '默认应保留旧游标分页模式');
 assert(defaults.season === null && defaults.seasonId === '', '默认不应带赛季筛选');
 assert(defaults.regexp === '', '默认不应带搜索正则');
 
@@ -18,6 +19,10 @@ assert(describeHistoryQuery({ limit: 999 }).limit === MAX_LIMIT, '分页大小�
 assert(describeHistoryQuery({ limit: 0 }).limit === DEFAULT_LIMIT, '非法分页大小应回退默认值');
 assert(describeHistoryQuery({ limit: '5' }).limit === 5, '字符串分页大小应可解析');
 assert(describeHistoryQuery({ limit: 12.9 }).limit === 12, '分页大小应取整');
+assert(describeHistoryQuery({ page: '6', includeTotal: true }).page === 6, '数字页码应可解析');
+assert(describeHistoryQuery({ page: 6, includeTotal: true }).includeTotal === true, '首次查询应请求总数');
+assert(describeHistoryQuery({ page: 2.9 }).page === 2, '页码应取整');
+assert(describeHistoryQuery({ page: -2 }).page === 0, '非法页码应保持旧游标模式');
 
 const cursor = describeHistoryQuery({ cursorCreatedAt: '1760000000000', cursorId: '  abc123  ' });
 assert(cursor.cursorCreatedAt === 1760000000000, '游标时间戳解析错误');

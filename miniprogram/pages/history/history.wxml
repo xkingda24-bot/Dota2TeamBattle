@@ -90,15 +90,15 @@
           <view
             wx:for="{{pageItems}}"
             wx:for-item="pageItem"
-            wx:key="page"
-            id="page-number-{{pageItem.page}}"
-            class="page-number {{pageItem.active ? 'page-number-active' : ''}} {{loadingMore ? 'page-number-disabled' : ''}}"
+            wx:key="key"
+            id="page-number-{{pageItem.key}}"
+            class="page-number {{pageItem.active ? 'page-number-active' : ''}} {{pageItem.ellipsis ? 'page-number-ellipsis' : ''}} {{loadingMore && !pageItem.ellipsis ? 'page-number-disabled' : ''}}"
             data-page="{{pageItem.page}}"
             bindtap="goToPage"
-          >{{pageItem.page}}</view>
+          >{{pageItem.label}}</view>
         </view>
       </scroll-view>
-      <view class="page-size">第 {{page}} 页 · 每页 10 场</view>
+      <view class="page-size">第 {{page}} / {{totalPages}} 页 · 每页 10 场</view>
     </view>
     <view class="page-btn {{!hasMore || loadingMore ? 'page-btn-disabled' : ''}}" bindtap="loadNextPage">下一页</view>
   </view>

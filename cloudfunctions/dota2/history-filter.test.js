@@ -16,11 +16,13 @@ const Q4 = getSeasonById('2026Q4');
 // 不选赛季：往期 + 今天已归档 两段
 const all = buildHistoryFilter(describeHistoryQuery({ todayStart: TODAY, limit: 20 }));
 assert(all.operator === 'or' && all.operands.length === 2, '默认应为 2 段条件');
+assert(all.operands.every((item) => item.deletedAt === null), '总数与列表都必须排除软删除赛事');
 assert(all.operands[1].archivedAt && all.operands[1].archivedAt.operator === 'gt' && all.operands[1].archivedAt.operands[0] === 0, '今天段应要求已归档');
 
 // 选中赛季：往期已归档 + 往期未归档 + 今天已归档 三段
 const q4 = buildHistoryFilter(describeHistoryQuery({ todayStart: TODAY, seasonId: '2026Q4', limit: 20 }));
 assert(q4.operator === 'or' && q4.operands.length === 3, '选中赛季应为 3 段条件');
+assert(q4.operands.every((item) => item.deletedAt === null), '赛季统计和列表必须一致排除软删除赛事');
 
 const unarchived = q4.operands.find((item) => item.archivedAt === null);
 assert(!!unarchived, '选中赛季必须包含未归档/未结束比赛的分支');

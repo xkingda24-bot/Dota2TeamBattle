@@ -48,6 +48,8 @@ module.exports = {
       limit: event && event.limit,
       cursorCreatedAt: event && event.cursorCreatedAt,
       cursorId: event && event.cursorId,
+      page: event && event.page,
+      includeTotal: event && event.includeTotal === true,
       seasonId: event && event.seasonId,
       keyword: event && event.keyword,
     });
@@ -57,6 +59,9 @@ module.exports = {
       older: page.items,
       hasMore: !!page.hasMore,
       nextCursor: page.cursor,
+      page: page.desc.page,
+      total: page.total,
+      totalPages: page.totalPages,
       pageSize: page.desc.limit,
       seasonId: page.desc.seasonId,
       keyword: page.desc.keyword,

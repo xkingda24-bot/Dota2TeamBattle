@@ -284,6 +284,8 @@ async function getRecentTournamentSummaries(filter, limit, openid, archived, adm
 /* 历史列表的 where 条件：往期赛事 + 今天已归档的赛事；今天的进行中赛事留在首页「今天的比赛」。 */
 function buildHistoryFilter(desc) {
   const keywordPart = desc.regexp ? { name: db.RegExp({ regexp: desc.regexp, options: 'i' }) } : {};
+  // null 同时覆盖未删除和旧数据中不存在 deletedAt 字段的记录，count 与列表必须共用此条件。
+  const basePart = Object.assign({ deletedAt: null }, keywordPart);
   // 游标是「上一页最后一条的 createdAt」，用 < cursor+1 表达 <= cursor（createdAt 为整毫秒）
   const cursorUpper = desc.cursorCreatedAt ? desc.cursorCreatedAt + 1 : 0;
   const season = desc.season;
@@ -293,10 +295,10 @@ function buildHistoryFilter(desc) {
   if (!desc.todayStart) {
     if (season) {
       // 已归档：按归档时间归属赛季；未归档/未结束：按创建时间归属赛季
-      const archived = Object.assign({}, keywordPart, { archivedAt: seasonRange });
+      const archived = Object.assign({}, basePart, { archivedAt: seasonRange });
       if (cursorUpper) archived.createdAt = _.lt(cursorUpper);
       branches.push(archived);
-      const unarchived = Object.assign({}, keywordPart, {
+      const unarchived = Object.assign({}, basePart, {
         archivedAt: null,
         createdAt: cursorUpper
           ? _.gte(season.startAt).and(_.lt(Math.min(season.endAt, cursorUpper)))
@@ -304,7 +306,7 @@ function buildHistoryFilter(desc) {
       });
       branches.push(unarchived);
     } else {
-      const all = Object.assign({}, keywordPart);
+      const all = Object.assign({}, basePart);
       if (cursorUpper) all.createdAt = _.lt(cursorUpper);
       branches.push(all);
     }
@@ -314,41 +316,92 @@ function buildHistoryFilter(desc) {
   const olderUpper = cursorUpper ? Math.min(desc.todayStart, cursorUpper) : desc.todayStart;
   if (season) {
     // 往期已归档：归档时间落在赛季内
-    branches.push(Object.assign({}, keywordPart, {
+    branches.push(Object.assign({}, basePart, {
       createdAt: _.lt(olderUpper),
       archivedAt: seasonRange,
     }));
     // 往期未归档/未结束：创建时间落在赛季内（archivedAt 为空或不存在）
-    branches.push(Object.assign({}, keywordPart, {
+    branches.push(Object.assign({}, basePart, {
       archivedAt: null,
       createdAt: _.gte(season.startAt).and(_.lt(Math.min(season.endAt, olderUpper))),
     }));
   } else {
     // 往期全部（含尚未归档的旧比赛）
-    branches.push(Object.assign({}, keywordPart, { createdAt: _.lt(olderUpper) }));
+    branches.push(Object.assign({}, basePart, { createdAt: _.lt(olderUpper) }));
   }
   // 今天已归档的比赛（今天还在报名/对战中的留在首页）
   const todayRange = cursorUpper
     ? _.gte(desc.todayStart).and(_.lt(cursorUpper))
     : _.gte(desc.todayStart);
-  branches.push(Object.assign({}, keywordPart, {
+  branches.push(Object.assign({}, basePart, {
     createdAt: todayRange,
     archivedAt: season ? seasonRange : _.gt(0),
   }));
   return branches.length === 1 ? branches[0] : _.or(branches);
 }
 
+async function buildHistorySummaries(records, openid, cfg) {
+  const hydrated = await hydrateLegacyRegistrationSummaries(records);
+  const superFlag = !!openid && openid === cfg.superAdmin;
+  const adminList = Array.isArray(cfg.admins) ? cfg.admins : [];
+  return hydrated.map((tournament) => {
+    const isOwner = !!(openid && tournament.createdBy && tournament.createdBy === openid);
+    const isAdminFlag = superFlag || (adminList.indexOf(openid) >= 0);
+    const season = seasonOfTimestamp(tournament.archivedAt || tournament.createdAt);
+    return Object.assign(summarize(tournament, openid), {
+      createdBy: tournament.createdBy || '',
+      isOwner,
+      isSuper: superFlag,
+      isAdmin: isAdminFlag,
+      canManage: isOwner || isAdminFlag,
+      canDelete: isOwner || superFlag,
+      seasonId: season ? season.seasonId : '',
+      seasonLabel: season ? season.label : '',
+    });
+  });
+}
+
+/* 数字页码：仅首次/筛选变化时 count；任意页只读取目标页的 limit 条摘要。 */
+async function queryNumberedHistoryPage(desc, openid, cfg) {
+  const where = buildHistoryFilter(Object.assign({}, desc, { cursorCreatedAt: 0, cursorId: '' }));
+  const skip = (desc.page - 1) * desc.limit;
+  const [countResult, result] = await Promise.all([
+    desc.includeTotal
+      ? db.collection('tournaments').where(where).count()
+      : Promise.resolve(null),
+    db.collection('tournaments')
+      .where(where)
+      .field(TOURNAMENT_SUMMARY_FIELDS)
+      .orderBy('createdAt', 'desc')
+      .skip(skip)
+      .limit(desc.limit)
+      .get(),
+  ]);
+  const total = countResult ? Math.max(0, Number(countResult.total) || 0) : null;
+  const items = await buildHistorySummaries((result && result.data) || [], openid, cfg);
+  const states = await loadSettlementStates(items.map((item) => item.id));
+  const settledItems = applySettlementStates(items, states);
+  const lastItem = settledItems[settledItems.length - 1];
+  return {
+    items: settledItems,
+    total,
+    totalPages: total == null ? null : Math.ceil(total / desc.limit),
+    hasMore: total == null ? items.length >= desc.limit : skip + items.length < total,
+    cursor: lastItem ? { createdAt: Number(lastItem.createdAt) || 0, id: lastItem.id } : null,
+    desc,
+  };
+}
+
 /*
  * 历史赛事分页查询。
- * 返回 { items, hasMore, cursor: { createdAt, id } }：前端把 cursor 原样带回即可续页。
- * 同一毫秒创建的赛事用 id 兜底去重，保证不会有记录被跳过或重复出现。
+ * page > 0 走数字页码；旧客户端不传 page，继续使用 createdAt 游标分页。
+ * 游标模式下同一毫秒创建的赛事用 id 兜底去重，保证不会有记录被跳过或重复出现。
  */
 async function queryHistoryPage(options) {
   const desc = describeHistoryQuery(options);
   const openid = String((options && options.openid) || '');
   const cfg = await getAdminsConfig();
-  const superFlag = !!openid && openid === cfg.superAdmin;
-  const adminList = Array.isArray(cfg.admins) ? cfg.admins : [];
+  if (desc.page > 0) return queryNumberedHistoryPage(desc, openid, cfg);
   const seen = new Set(desc.cursorId ? [desc.cursorId] : []);
   const items = [];
   let cursorAt = desc.cursorCreatedAt;
@@ -372,22 +425,7 @@ async function queryHistoryPage(options) {
       !tournament.deletedAt && !seen.has(tournament._id));
     let leftover = false;
     if (fresh.length) {
-      const hydrated = await hydrateLegacyRegistrationSummaries(fresh);
-      const summaries = hydrated.map((tournament) => {
-        const isOwner = !!(openid && tournament.createdBy && tournament.createdBy === openid);
-        const isAdminFlag = superFlag || (adminList.indexOf(openid) >= 0);
-        const season = seasonOfTimestamp(tournament.archivedAt || tournament.createdAt);
-        return Object.assign(summarize(tournament, openid), {
-          createdBy: tournament.createdBy || '',
-          isOwner,
-          isSuper: superFlag,
-          isAdmin: isAdminFlag,
-          canManage: isOwner || isAdminFlag,
-          canDelete: isOwner || superFlag,
-          seasonId: season ? season.seasonId : '',
-          seasonLabel: season ? season.label : '',
-        });
-      });
+      const summaries = await buildHistorySummaries(fresh, openid, cfg);
       for (let index = 0; index < summaries.length; index += 1) {
         if (items.length >= desc.limit) {
           leftover = true;

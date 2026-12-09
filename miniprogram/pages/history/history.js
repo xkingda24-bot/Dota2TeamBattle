@@ -1,8 +1,8 @@
 /**
  * pages/history/history.js - 完整历史赛事
  *
- * 数据来自 listHistory 的 createdAt 游标分页：每页固定 10 场，支持上一页、下一页，
- * 历史再多也不会被截断。支持按赛季筛选（赛季口径与赛季积分一致）和按赛事名搜索。
+ * 数据来自 listHistory 的数字页码分页：每页固定 10 场，首次/筛选变化时统计总数，
+ * 后续翻页复用总数并只读取目标页。支持上一页、下一页和任意数字页跳转。
  */
 const api = require('../../utils/api');
 const tournamentEntry = require('../../utils/tournament-entry');
@@ -35,13 +35,40 @@ function decorate(item) {
   });
 }
 
-function buildPageItems(page, cursorStack, hasMore) {
-  const knownPages = Math.max(1, cursorStack.length);
-  const count = knownPages + (page === knownPages && hasMore ? 1 : 0);
-  const items = [];
-  for (let value = 1; value <= count; value += 1) {
-    items.push({ page: value, active: value === page });
+function buildPageItems(page, totalPages) {
+  const total = Math.max(0, Number(totalPages) || 0);
+  if (!total) return [];
+  const numberItem = (value) => ({
+    key: 'page-' + value,
+    label: String(value),
+    page: value,
+    active: value === page,
+    ellipsis: false,
+  });
+  if (total <= 5) {
+    const items = [];
+    for (let value = 1; value <= total; value += 1) items.push(numberItem(value));
+    return items;
   }
+
+  // 首页、末页和当前页前后各一页；靠近两端时补足到第 3 / 倒数第 3 页。
+  const pages = new Set([1, total]);
+  for (let value = page - 1; value <= page + 1; value += 1) {
+    if (value > 0 && value <= total) pages.add(value);
+  }
+  if (page <= 2 && total >= 3) pages.add(3);
+  if (page >= total - 1 && total >= 3) pages.add(total - 2);
+
+  const sorted = Array.from(pages).sort((a, b) => a - b);
+  const items = [];
+  let previous = 0;
+  sorted.forEach((value) => {
+    if (previous && value - previous > 1) {
+      items.push({ key: 'gap-' + previous + '-' + value, label: '…', page: 0, active: false, ellipsis: true });
+    }
+    items.push(numberItem(value));
+    previous = value;
+  });
   return items;
 }
 
@@ -52,12 +79,11 @@ Page({
     loadingMore: false,
     error: '',
     hasMore: false,
-    cursorCreatedAt: 0,
-    cursorId: '',
-    cursorStack: [],
+    total: 0,
+    totalPages: 0,
     page: 1,
     pageItems: [],
-    pageScrollTarget: 'page-number-1',
+    pageScrollTarget: 'page-number-page-1',
     keywordInput: '',
     keyword: '',
     seasonId: '',
@@ -91,22 +117,19 @@ Page({
   loadFirstPage() {
     this._requestId = (this._requestId || 0) + 1;
     const requestId = this._requestId;
-    const firstCursor = { createdAt: 0, id: '' };
-    const cursorStack = [firstCursor];
     this.setData({
       loading: true,
       loadingMore: false,
       error: '',
       items: [],
       hasMore: false,
-      cursorCreatedAt: 0,
-      cursorId: '',
-      cursorStack,
+      total: 0,
+      totalPages: 0,
       page: 1,
       pageItems: [],
-      pageScrollTarget: 'page-number-1',
+      pageScrollTarget: 'page-number-page-1',
     });
-    return this.fetchPage(requestId, firstCursor, { page: 1, cursorStack });
+    return this.fetchPage(requestId, 1, true);
   },
 
   loadNextPage() {
@@ -123,46 +146,39 @@ Page({
 
   loadPage(targetPage) {
     const target = Number(targetPage);
-    if (!Number.isInteger(target) || target < 1 || target === this.data.page ||
-      this.data.loading || this.data.loadingMore) return Promise.resolve();
-    let cursorStack = this.data.cursorStack;
-    let cursor = cursorStack[target - 1];
-    if (!cursor) {
-      if (target !== this.data.page + 1 || !this.data.hasMore) return Promise.resolve();
-      cursor = { createdAt: Number(this.data.cursorCreatedAt) || 0, id: String(this.data.cursorId || '') };
-      if (!cursor.createdAt || !cursor.id) return Promise.resolve();
-      cursorStack = cursorStack.concat([cursor]);
-    }
+    if (!Number.isInteger(target) || target < 1 || target > this.data.totalPages ||
+      target === this.data.page || this.data.loading || this.data.loadingMore) return Promise.resolve();
     this._requestId = (this._requestId || 0) + 1;
     const requestId = this._requestId;
-    const navigation = { page: target, cursorStack };
     this.setData({ loadingMore: true, error: '' });
-    return this.fetchPage(requestId, cursor, navigation);
+    return this.fetchPage(requestId, target, false);
   },
 
-  fetchPage(requestId, cursor, navigation) {
+  fetchPage(requestId, targetPage, includeTotal) {
     const todayStart = getTodayBoundary(new Date());
     return api
       .call('listHistory', {
         todayStart,
         limit: PAGE_SIZE,
-        cursorCreatedAt: cursor.createdAt,
-        cursorId: cursor.id,
+        page: targetPage,
+        includeTotal: includeTotal === true,
         seasonId: this.data.seasonId,
         keyword: this.data.keyword,
       })
       .then((d) => {
         if (requestId !== this._requestId) return;
-        const hasMore = !!d.hasMore;
+        const total = includeTotal ? Math.max(0, Number(d.total) || 0) : this.data.total;
+        const totalPages = includeTotal
+          ? Math.max(0, Number(d.totalPages) || Math.ceil(total / PAGE_SIZE))
+          : this.data.totalPages;
         this.setData({
           items: (d.older || []).map(decorate),
-          hasMore,
-          cursorCreatedAt: (d.nextCursor && d.nextCursor.createdAt) || 0,
-          cursorId: (d.nextCursor && d.nextCursor.id) || '',
-          cursorStack: navigation.cursorStack,
-          page: navigation.page,
-          pageItems: buildPageItems(navigation.page, navigation.cursorStack, hasMore),
-          pageScrollTarget: 'page-number-' + navigation.page,
+          hasMore: targetPage < totalPages,
+          total,
+          totalPages,
+          page: targetPage,
+          pageItems: buildPageItems(targetPage, totalPages),
+          pageScrollTarget: 'page-number-page-' + targetPage,
           seasons: (d.seasons && d.seasons.length ? d.seasons : this.data.seasons),
           currentSeasonId: d.currentSeasonId || this.data.currentSeasonId,
           loading: false,
@@ -181,11 +197,11 @@ Page({
   },
 
   retry() {
-    const cursor = this.data.cursorStack[this.data.page - 1] || { createdAt: 0, id: '' };
+    const targetPage = this.data.page || 1;
     this._requestId = (this._requestId || 0) + 1;
     const requestId = this._requestId;
     this.setData({ loadingMore: !!this.data.items.length, loading: !this.data.items.length, error: '' });
-    return this.fetchPage(requestId, cursor, { page: this.data.page, cursorStack: this.data.cursorStack });
+    return this.fetchPage(requestId, targetPage, this.data.totalPages <= 0);
   },
 
   /* ---------- 搜索 ---------- */
