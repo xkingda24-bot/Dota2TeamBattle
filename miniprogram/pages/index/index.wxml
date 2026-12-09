@@ -1,4 +1,5 @@
 <!-- 刀塔集结首页 -->
+<page-meta page-style="{{authorContactOpen ? 'overflow: hidden;' : ''}}" />
 <nav-bar current="home" />
 
 <view class="home-page">
@@ -159,7 +160,19 @@
 
   <view class="home-bottom-note">
     <view>GLHF <text>·</text> GOOD LUCK, HAVE FUN</view>
-    <view class="home-feedback-note">有bug · 找Ada阿达</view>
+    <view class="home-feedback-note">
+      <view>有bug · 找Ada阿达</view>
+      <button size="mini" class="home-author-button" bindtap="openAuthorContact">联系作者</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{authorContactOpen}}" class="mask home-author-mask" catchtap="closeAuthorContact">
+  <view class="panel home-author-panel" role="dialog" aria-label="联系作者" catchtap="noop">
+    <view class="panel-title">联系作者</view>
+    <text class="home-author-email" catchlongpress="copyAuthorEmail">{{authorEmail}}</text>
+    <view class="home-author-copy-hint">长按邮箱复制</view>
+    <button size="mini" class="btn-small btn-plain home-author-close" bindtap="closeAuthorContact">关闭</button>
   </view>
 </view>
 

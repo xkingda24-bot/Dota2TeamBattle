@@ -23,6 +23,8 @@ Page({
     todayCreateLimit: 20,
     today: [],
     popularLeague: null,
+    authorContactOpen: false,
+    authorEmail: 'x_kingda@163.com',
     // 积分入口常驻主页；服务不可用时仍显示状态，避免功能被静默隐藏。
     seasonPointsVisible: true,
     seasonPointsEnabled: false,
@@ -683,6 +685,23 @@ Page({
   onCloseSecret() {
     if (this.data.secretChecking) return;
     this.setData({ secretModal: false, secretInput: '', secretTargetId: '', secretTargetName: '' });
+  },
+
+  openAuthorContact() {
+    this.setData({ authorContactOpen: true });
+    this.getTabBar?.()?.setData({ hidden: true });
+  },
+
+  closeAuthorContact() {
+    this.setData({ authorContactOpen: false });
+    this.getTabBar?.()?.setData({ hidden: false });
+  },
+
+  copyAuthorEmail() {
+    wx.setClipboardData({
+      data: this.data.authorEmail,
+      fail: () => wx.showToast({ title: '复制失败，请重试', icon: 'none' }),
+    });
   },
 
   noop() {},

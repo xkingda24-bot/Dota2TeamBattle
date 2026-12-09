@@ -181,7 +181,44 @@
 .empty-action text { margin-left:4rpx; font-size:32rpx; vertical-align:-2rpx; }
 .home-bottom-note { padding:36rpx 0 16rpx; color:#596474; font-size:18rpx; letter-spacing:3rpx; text-align:center; }
 .home-bottom-note text { margin:0 8rpx; color:#a17c43; }
-.home-feedback-note { margin-top:10rpx; color:#788495; font-size:21rpx; letter-spacing:1rpx; }
+.home-feedback-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  margin-top: 10rpx;
+  color: #788495;
+  font-size: 21rpx;
+  letter-spacing: 1rpx;
+}
+.home-feedback-note .home-author-button {
+  flex: none;
+  margin: 0;
+  padding: 0 14rpx;
+  border: 1rpx solid rgba(224, 181, 111, .3);
+  border-radius: 8rpx;
+  background: #181f2c;
+  color: #e2bc79;
+  font-size: 21rpx;
+  line-height: 46rpx;
+}
+.home-author-button::after, .home-author-close::after { border: 0; }
+.home-author-mask { z-index: 1000; }
+.home-author-panel { max-width: 580rpx; text-align: center; }
+.home-author-email {
+  display: block;
+  margin-top: 24rpx;
+  padding: 16rpx;
+  border: 1rpx solid rgba(224, 181, 111, .24);
+  border-radius: 8rpx;
+  background: #1a2130;
+  color: #f0e5ce;
+  font-size: 30rpx;
+  overflow-wrap: anywhere;
+}
+.home-author-copy-hint { margin-top: 10rpx; color: #a3adbd; font-size: 23rpx; }
+.home-author-panel .home-author-close { margin: 24rpx 0 0; min-height: 56rpx; padding: 0 32rpx; line-height: 56rpx; }
 
 
 .profile-panel { max-height:83vh; }
