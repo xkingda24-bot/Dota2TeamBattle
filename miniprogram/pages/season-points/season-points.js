@@ -1,5 +1,6 @@
 const api = require('../../utils/api');
 const { formatHonors } = require('../../utils/honors');
+const { buildPageItems } = require('../../utils/page-items');
 
 const SEASONS = [
   { code: '2026Q1', short: 'Q1', label: '2026 Q1', period: '1月 1日 — 3月 31日' },
@@ -28,24 +29,6 @@ function buildScoreTable(title, rows, columns) {
       })),
     })),
   };
-}
-
-// 页码条：页数少时全部列出，页数多时只留首页、末页和当前页附近，中间用「…」占位。
-function buildPageItems(page, totalPages) {
-  const items = [];
-  const pushPage = (value) => items.push({ key: 'p' + value, label: String(value), page: value, active: value === page });
-  if (totalPages <= 7) {
-    for (let value = 1; value <= totalPages; value += 1) pushPage(value);
-    return items;
-  }
-  const windowStart = Math.max(2, page - 1);
-  const windowEnd = Math.min(totalPages - 1, page + 1);
-  pushPage(1);
-  if (windowStart > 2) items.push({ key: 'gap-start', label: '…', page: 0, active: false });
-  for (let value = windowStart; value <= windowEnd; value += 1) pushPage(value);
-  if (windowEnd < totalPages - 1) items.push({ key: 'gap-end', label: '…', page: 0, active: false });
-  pushPage(totalPages);
-  return items;
 }
 
 function formatDelta(value) {
@@ -83,7 +66,7 @@ function buildSeasonView(data, fallbackSeasonId) {
   const page = Math.min(Math.max(Number(boardPage.page) || 1, 1), totalPages);
   const pageSize = Math.max(1, Number(boardPage.pageSize) || 10);
   const totalPlayers = Number(boardPage.totalPlayers) || Number(me.totalPlayers) || 0;
-  // 榜单只公布前 N 名（服务端收口，默认 30 人 = 3 页），页脚要说明剩下的玩家不在榜上
+  // 小程序与云函数分开发布，页脚仍能正确说明旧版接口返回的展示范围。
   const shownPlayers = Math.min(Number(boardPage.shownPlayers) || totalPlayers, totalPlayers);
   const view = {
     seasons: SEASONS.map((item) => Object.assign({}, item, {
@@ -199,17 +182,19 @@ Page({
   onShow() {
     const seasonId = this._seasonInitialized ? this.data.selectedSeason : '';
     this._seasonInitialized = true;
-    this.loadSeasonPage(seasonId);
+    this.loadSeasonPage(seasonId, this.data.leaderboardPage.page);
     if (this.data.activeTab === 'records') this.loadSeasonRecords(this.data.selectedSeason);
   },
 
   loadSeasonPage(seasonId, page) {
     const requestId = (this._seasonRequestId || 0) + 1;
     this._seasonRequestId = requestId;
+    const requestedPage = Math.max(1, Number(page) || 1);
+    this._seasonPageTarget = { seasonId, page: requestedPage };
     this.setData({ loading: true, loadError: '' });
     return api.callFunction('seasonPoints', 'getSeasonPage', {
       seasonId,
-      page: Math.max(1, Number(page) || 1),
+      page: requestedPage,
       includeRecords: false,
     })
       .then((result) => {
@@ -223,7 +208,8 @@ Page({
   },
 
   retryLoad() {
-    this.loadSeasonPage(this.data.selectedSeason, this.data.leaderboardPage.page);
+    const { seasonId, page } = this._seasonPageTarget;
+    return this.loadSeasonPage(seasonId, page);
   },
 
   loadSeasonRecords(seasonIdValue, force) {
@@ -253,20 +239,19 @@ Page({
   },
 
   onLeaderboardPage(event) {
-    const direction = Number(event.currentTarget.dataset.dir) || 0;
-    const board = this.data.leaderboardPage || {};
-    const target = (Number(board.page) || 1) + direction;
-    if (!direction || target < 1 || target > (Number(board.totalPages) || 1)) return;
-    this.loadSeasonPage(this.data.selectedSeason, target);
+    const direction = Number(event.currentTarget.dataset.dir);
+    return this.changeLeaderboardPage(this.data.leaderboardPage.page + direction);
   },
 
   // 直接点页码跳页：与上一页 / 下一页 共用同一套加载和请求去重
   onLeaderboardPageTap(event) {
-    const target = Number(event.currentTarget.dataset.page) || 0;
-    const board = this.data.leaderboardPage || {};
-    if (!target || target < 1 || target > (Number(board.totalPages) || 1)) return;
-    if (target === (Number(board.page) || 1)) return;
-    this.loadSeasonPage(this.data.selectedSeason, target);
+    return this.changeLeaderboardPage(Number(event.currentTarget.dataset.page));
+  },
+
+  changeLeaderboardPage(target) {
+    const { leaderboardPage, loading, selectedSeason } = this.data;
+    if (loading || !Number.isInteger(target) || target < 1 || target > leaderboardPage.totalPages || target === leaderboardPage.page) return;
+    return this.loadSeasonPage(selectedSeason, target);
   },
 
   onSelectSeason(event) {

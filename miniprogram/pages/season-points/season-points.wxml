@@ -99,18 +99,23 @@
     </view>
 
     <view wx:if="{{leaderboardPage.totalPages > 1}}" class="board-pager">
-      <view class="pager-btn {{leaderboardPage.canPrev ? '' : 'pager-btn-disabled'}}" data-dir="-1" bindtap="onLeaderboardPage" hover-class="season-choice-pressed">上一页</view>
+      <button size="mini" class="pager-btn" data-dir="-1" disabled="{{loading || !leaderboardPage.canPrev}}" bindtap="onLeaderboardPage" hover-class="season-choice-pressed">上一页</button>
       <view class="pager-numbers">
-        <view
-          wx:for="{{leaderboardPage.pageItems}}"
-          wx:key="key"
-          class="pager-number {{item.active ? 'pager-number-active' : ''}} {{item.page ? '' : 'pager-number-gap'}}"
-          data-page="{{item.page}}"
-          bindtap="onLeaderboardPageTap"
-          hover-class="{{item.page ? 'season-choice-pressed' : ''}}"
-        >{{item.label}}</view>
+        <block wx:for="{{leaderboardPage.pageItems}}" wx:key="key">
+          <text wx:if="{{item.ellipsis}}" class="pager-number-gap">{{item.label}}</text>
+          <button
+            wx:else
+            size="mini"
+            class="pager-number {{item.active ? 'pager-number-active' : ''}}"
+            data-page="{{item.page}}"
+            aria-label="第{{item.page}}页"
+            disabled="{{loading || item.active}}"
+            bindtap="onLeaderboardPageTap"
+            hover-class="season-choice-pressed"
+          >{{item.label}}</button>
+        </block>
       </view>
-      <view class="pager-btn {{leaderboardPage.canNext ? '' : 'pager-btn-disabled'}}" data-dir="1" bindtap="onLeaderboardPage" hover-class="season-choice-pressed">下一页</view>
+      <button size="mini" class="pager-btn" data-dir="1" disabled="{{loading || !leaderboardPage.canNext}}" bindtap="onLeaderboardPage" hover-class="season-choice-pressed">下一页</button>
     </view>
 
     <view wx:if="{{showMyRankRow}}" class="my-rank-row">

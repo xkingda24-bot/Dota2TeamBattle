@@ -24,15 +24,17 @@ const state = {
     }],
   ]),
 };
-const queries = { ledger: 0, accountUpdates: 0, seasonConfigs: 0, accountCounts: 0, tieReads: 0 };
+const queries = { ledger: 0, accountUpdates: 0, seasonConfigs: 0, accountCounts: 0, tieReads: 0, boardReads: [] };
 
 const command = {
   in(values) { return { operator: 'in', values }; },
+  gt(value) { return { operator: 'gt', value }; },
 };
 
 function matches(row, filter) {
   return Object.entries(filter || {}).every(([key, expected]) => {
     if (expected && expected.operator === 'in') return expected.values.includes(row[key]);
+    if (expected && expected.operator === 'gt') return row[key] > expected.value;
     return row[key] === expected;
   });
 }
@@ -55,6 +57,9 @@ const db = {
         if (name === 'seasonConfigs') queries.seasonConfigs += 1;
         if (name === 'seasonAccounts' && typeof filter.balanceUnits === 'number' && order.some(([key]) => key === 'nickname')) {
           queries.tieReads += 1;
+        }
+        if (name === 'seasonAccounts' && order.some(([key]) => key === 'balanceUnits')) {
+          queries.boardReads.push({ offset, limit });
         }
         const rows = name === 'seasonPointLedger'
           ? state.seasonPointLedger
@@ -146,10 +151,29 @@ async function main() {
   assert.strictEqual(queries.tieReads, 0,
     'a viewer on the current leaderboard page should skip tie-block queries');
 
+  for (let rank = 3; rank <= 64; rank += 1) {
+    const openid = 'player-' + rank;
+    state.seasonAccounts.set(openid, {
+      _id: openid, seasonId: '2026Q4', openid, balanceUnits: 100 - rank, honorsVersion: 1,
+    });
+  }
+  const fourthPage = await _internals.getSeasonPage('current', { seasonId: '2026Q4', page: 4, includeRecords: false });
+  assert.strictEqual(fourthPage.leaderboardPage.totalPages, 7);
+  assert.strictEqual(fourthPage.leaderboardPage.totalPlayers, 64);
+  assert.strictEqual(fourthPage.leaderboardPage.shownPlayers, 64);
+  assert.strictEqual(fourthPage.leaderboard.length, 10);
+  assert.strictEqual(fourthPage.leaderboard[0].rank, 31);
+  assert.strictEqual(fourthPage.leaderboard[0].player.openid, 'player-31');
+  assert.strictEqual(fourthPage.me.rank, 1);
+
+  const lastPage = await _internals.getSeasonPage('current', { seasonId: '2026Q4', page: 7, includeRecords: false });
+  assert.deepStrictEqual(lastPage.leaderboard.map(({ rank }) => rank), [61, 62, 63, 64]);
+  assert.deepStrictEqual(queries.boardReads.slice(-2), [{ offset: 30, limit: 10 }, { offset: 60, limit: 4 }]);
+
   await _internals.getSeasonConfigMap();
   await _internals.getSeasonConfigMap();
   assert.strictEqual(queries.seasonConfigs, 1, 'season configurations should be fetched in one cached query');
-  console.log('Season points honors backfill, cached reads and batched config tests passed.');
+  console.log('Season points honors backfill, cached reads, batched config and paginated leaderboard tests passed.');
 }
 
 main().catch((error) => {

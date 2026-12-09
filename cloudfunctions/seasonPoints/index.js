@@ -12,7 +12,6 @@ const {
   buildSettlementPlan,
   applyLedgerEntry,
   nextSettleRange,
-  LEADERBOARD_MAX_PLAYERS,
   leaderboardWindow,
 } = require('./core');
 
@@ -549,10 +548,9 @@ async function getSeasonPage(openid, event) {
 
   // 分页交给数据库：昵称已在结算时冗余进 seasonAccounts，可以按 (积分降序, 昵称升序, _id 升序)
   // 排序后用 skip/limit 取一页，不再把全赛季账户读进内存排序。
-  // 榜单只公布前 LEADERBOARD_MAX_PLAYERS 名（30 人 = 3 页），更靠后的账户只参与「我的名次」。
   const countResult = await db.collection('seasonAccounts').where({ seasonId }).count();
   const totalPlayers = Number(countResult && countResult.total) || 0;
-  const boardWindow = leaderboardWindow(totalPlayers, event.page, CARD_PAGE_SIZE, LEADERBOARD_MAX_PLAYERS);
+  const boardWindow = leaderboardWindow(totalPlayers, event.page, CARD_PAGE_SIZE);
   const pageStart = boardWindow.skip;
   let pageAccounts = [];
   if (boardWindow.limit > 0) {
@@ -623,8 +621,7 @@ async function getSeasonPage(openid, event) {
       pageSize: CARD_PAGE_SIZE,
       totalPages: boardWindow.totalPages,
       totalPlayers,
-      shownPlayers: boardWindow.shownPlayers,
-      maxPlayers: LEADERBOARD_MAX_PLAYERS,
+      shownPlayers: totalPlayers,
     },
     ...(event.includeRecords === false ? {} : { records: ledger.map((item) => ({
       date: Number(item.eventAt || item.createdAt) || 0,
