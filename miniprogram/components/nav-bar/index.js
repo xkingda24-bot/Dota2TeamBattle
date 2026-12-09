@@ -1,9 +1,9 @@
-// components/nav-bar/index.js - 页面标题栏；四个主导航入口统一由底部 tabBar 承担
+// components/nav-bar/index.js - 页面标题栏，主导航入口由底部 tabBar 承担
 const TAB_PAGES = [
   'pages/index/index',
-  'pages/blacklist/blacklist',
+  'pages/leagues/leagues',
   'pages/history/history',
-  'pages/dota-lookup/dota-lookup',
+  'pages/other/other',
   'pages/staff/staff',
 ];
 

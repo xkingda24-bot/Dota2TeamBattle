@@ -1,8 +1,11 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/leagues/leagues",
+    "pages/other/other",
     "pages/blacklist/blacklist",
     "pages/create/create",
+    "pages/eleven-cup/eleven-cup",
     "pages/register/register",
     "pages/draft/draft",
     "pages/bracket/bracket",
@@ -25,9 +28,9 @@
     "borderStyle": "black",
     "list": [
       { "pagePath": "pages/index/index", "text": "主页" },
-      { "pagePath": "pages/blacklist/blacklist", "text": "禁赛名单" },
+      { "pagePath": "pages/leagues/leagues", "text": "联赛" },
       { "pagePath": "pages/history/history", "text": "历史赛事" },
-      { "pagePath": "pages/dota-lookup/dota-lookup", "text": "战绩查询" },
+      { "pagePath": "pages/other/other", "text": "其他" },
       { "pagePath": "pages/staff/staff", "text": "我的" }
     ]
   },

@@ -21,7 +21,9 @@ require.cache[apiPath] = {
 
 const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../app.json'), 'utf8'));
 assert(app.pages.includes('pages/dota-lookup/dota-lookup'), 'app.json 应注册战绩查询页');
-assert(app.tabBar.list.some((item) => item.pagePath === 'pages/dota-lookup/dota-lookup' && item.text === '战绩查询'), '战绩查询应加入底部 tabBar');
+assert(!app.tabBar.list.some((item) => item.pagePath === 'pages/dota-lookup/dota-lookup'));
+const other = fs.readFileSync(path.join(__dirname, '../other/other.wxml'), 'utf8');
+assert(other.includes('url="/pages/dota-lookup/dota-lookup"'), '其他页进入原有战绩查询');
 
 const wxml = fs.readFileSync(path.join(__dirname, 'dota-lookup.wxml'), 'utf8');
 assert(wxml.includes('<nav-bar title="战绩查询"'), '查询页应使用 nav-bar');

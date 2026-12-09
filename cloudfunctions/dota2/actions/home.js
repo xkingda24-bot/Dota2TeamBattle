@@ -4,19 +4,27 @@
  * 历史列表（listHistory）改为 createdAt 游标分页：前端把上一页返回的 nextCursor 原样带回，
  * 不再用固定 50 条 + skip 翻页，历史赛事再多也不会被静默截断。
  */
-const { _ } = require('../db');
+const { db, _ } = require('../db');
 const { ok, getOpenId } = require('../utils');
 const { getUser } = require('../users');
 const { getAdminsConfig } = require('../permissions');
 const { getRecentTournamentSummaries, getTodayCreateStats, queryHistoryPage } = require('../tournaments');
 const { listSeasonOptions, seasonOfTimestamp } = require('../season-window');
 const { hasTournamentCreateAccess } = require('../create-permission');
+const { findPopularLeague } = require('../eleven-cup-store');
 
 module.exports = {
   /* 主页数据：今天的比赛 + 我的身份（历史赛事走 listHistory，收起状态下不再预取） */
   async home(event) {
     const openid = getOpenId();
-    const [user, cfg] = await Promise.all([getUser(openid), getAdminsConfig()]);
+    const [user, cfg, popularLeague] = await Promise.all([
+      getUser(openid),
+      getAdminsConfig(),
+      findPopularLeague(db).catch((error) => {
+        console.warn('popular league lookup failed', error.message);
+        return null;
+      }),
+    ]);
     const isSuperFlag = openid === cfg.superAdmin;
     const isAdminFlag = isSuperFlag || (Array.isArray(cfg.admins) && cfg.admins.indexOf(openid) >= 0);
     const canCreate = hasTournamentCreateAccess(user, isAdminFlag);
@@ -32,6 +40,7 @@ module.exports = {
       isAdmin: isAdminFlag,
       isSuper: isSuperFlag,
       hasSuper: !!cfg.superAdmin,
+      popularLeague,
       ...createStats,
       // 已归档与往期比赛不再随首页返回，历史区首次展开时由 listHistory 拉取。
       today: todayActive,

@@ -1,4 +1,6 @@
 /* pages/register/register.wxss */
+@import "../../styles/registration.wxss";
+
 .register-load-card,
 .register-state-card {
   padding: 48rpx 32rpx;
@@ -59,32 +61,6 @@
 @keyframes register-load-sweep {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(280%); }
-}
-.progress-item {
-  margin-right: 48rpx;
-}
-.progress-item .num {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #e8c27c;
-}
-.tab {
-  padding: 8rpx 20rpx;
-  font-size: 28rpx;
-  color: #98a0ab;
-  border-radius: 8rpx;
-  margin-right: 12rpx;
-}
-.tab-active {
-  background: rgba(224, 181, 111, 0.16);
-  color: #e8c27c;
-}
-.reg-row {
-  padding: 12rpx 0;
-  border-bottom: 1rpx solid rgba(224, 181, 111, 0.12);
-}
-.reg-row:last-child {
-  border-bottom: 0;
 }
 .reg-team-line {
   display: flex;

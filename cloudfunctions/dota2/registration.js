@@ -1,6 +1,15 @@
 const { publicDotaCardFields } = require('./card-profile');
 const { normalizeCardStyle } = require('./cards');
 
+function resolvePlayerRegistration(playerCount, playerLimit, waitlistCount, waitLimit) {
+  if (playerCount >= playerLimit) {
+    if (waitLimit <= 0) return { error: '队员名额已满' };
+    if (waitlistCount >= waitLimit) return { error: '队员名额已满，替补也已满' };
+    return { role: 'waitlist', auto: true };
+  }
+  return { role: 'player', auto: false };
+}
+
 function buildRegistration(tournament, openid, member, requestedRole, secret, dotaFields, now, skipSecret) {
   const status = tournament && tournament.status;
   // 分组/对战流程中只能补报替补，不能挤进首发；是否上场仍由比赛管理者决定。
@@ -35,12 +44,9 @@ function buildRegistration(tournament, openid, member, requestedRole, secret, do
     if (waitlist.length >= waitLimit) return { error: '替补名额已满' };
   } else {
     if (draftStage) return { error: '分组进行中，只能报名替补' };
-    if (players.length >= tournament.N * tournament.K) {
-      if (waitLimit <= 0) return { error: '队员名额已满' };
-      if (waitlist.length >= waitLimit) return { error: '队员名额已满，替补也已满' };
-      role = 'waitlist';
-      auto = true;
-    }
+    const placement = resolvePlayerRegistration(players.length, tournament.N * tournament.K, waitlist.length, waitLimit);
+    if (placement.error) return placement;
+    ({ role, auto } = placement);
   }
 
   const registration = {
@@ -189,4 +195,4 @@ function moveRegistrationRole(tournament, openid, toRole) {
   return { registrations };
 }
 
-module.exports = { buildRegistration, replaceBattleCaptain, syncRegistrationProfiles, skipRegistrationSecret, moveRegistrationRole };
+module.exports = { buildRegistration, resolvePlayerRegistration, replaceBattleCaptain, syncRegistrationProfiles, skipRegistrationSecret, moveRegistrationRole };

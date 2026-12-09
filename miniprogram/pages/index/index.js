@@ -8,6 +8,8 @@ const { settleUntilDone } = require('../../utils/season-settle');
 const { selectTabBar } = require('../../utils/tab-bar');
 const { getSeasonHomeSummary } = require('../../utils/season-home-summary-cache');
 
+const DEFAULT_POPULAR_LEAGUE = { id: 'elevenCup', name: '十一杯联赛' };
+
 Page({
   data: {
     loading: true,
@@ -20,6 +22,7 @@ Page({
     todayCreateRemaining: 0,
     todayCreateLimit: 20,
     today: [],
+    popularLeague: null,
     // 积分入口常驻主页；服务不可用时仍显示状态，避免功能被静默隐藏。
     seasonPointsVisible: true,
     seasonPointsEnabled: false,
@@ -143,6 +146,9 @@ Page({
           todayCreateCount: Number(d.todayCreateCount) || 0,
           todayCreateRemaining: d.todayCreateRemaining == null ? 0 : Number(d.todayCreateRemaining),
           todayCreateLimit: Number(d.todayCreateLimit || d.dailyLimit) || 20,
+          popularLeague: d.popularLeague === undefined
+            ? this.data.popularLeague || DEFAULT_POPULAR_LEAGUE
+            : d.popularLeague,
           today,
           loading: false,
           loadError: '',

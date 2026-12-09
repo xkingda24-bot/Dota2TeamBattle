@@ -31,9 +31,24 @@ function registrationDotaFields(member) {
   return publicDotaCardFields(member && member.mmr, member, null);
 }
 
+function decorateRegistrationCard(registration, profile) {
+  const player = { ...registration };
+  if (profile) {
+    for (const field of ['nickname', 'mmr', 'roles', 'signature']) {
+      if (Object.prototype.hasOwnProperty.call(profile, field)) player[field] = profile[field];
+    }
+  }
+  return {
+    ...player,
+    ...registrationDotaFields(profile || player),
+    cardStyle: normalizeCardStyle(profile ? profile.cardStyle : player.cardStyle),
+  };
+}
+
 module.exports = {
   DEFAULT_CARD_STYLE,
   CARD_STYLE_OPTIONS,
   normalizeCardStyle,
   registrationDotaFields,
+  decorateRegistrationCard,
 };

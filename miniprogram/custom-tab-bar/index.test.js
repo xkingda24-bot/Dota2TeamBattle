@@ -17,7 +17,7 @@ global.Component = (value) => { definition = value; };
 require('./index.js');
 delete global.Component;
 assert.deepStrictEqual(definition.data.list.map((item) => item.pagePath), configuredPaths);
-assert.deepStrictEqual(definition.data.list.map((item) => item.text), ['主页', '禁赛名单', '历史赛事', '战绩查询', '我的']);
+assert.deepStrictEqual(definition.data.list.map((item) => item.text), ['主页', '联赛', '历史赛事', '其他', '我的']);
 assert(wxml.includes('tab-icon'), 'tab 应渲染图标');
 definition.data.list.forEach((item) => {
   assert(item.icon.startsWith('data:image/svg+xml'), item.text + ' 缺少未选中图标');
@@ -53,9 +53,9 @@ selectTabBar({ getTabBar: () => null }, 0);
 
 [
   ['pages/index/index.js', 0],
-  ['pages/blacklist/blacklist.js', 1],
+  ['pages/leagues/leagues.js', 1],
   ['pages/history/history.js', 2],
-  ['pages/dota-lookup/dota-lookup.js', 3],
+  ['pages/other/other.js', 3],
   ['pages/staff/staff.js', 4],
 ].forEach(([file, index]) => {
   const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');

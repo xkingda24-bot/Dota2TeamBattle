@@ -2,17 +2,12 @@
 const api = require('../../utils/api');
 const { normalizeRankTier } = require('../../utils/dota-rank');
 const { buildDotaLookupView } = require('../../utils/dota-lookup-view');
-const { selectTabBar } = require('../../utils/tab-bar');
 
 Page({
   data: {
     accountId: '',
     lookingUp: false,
     lookup: null,
-  },
-
-  onShow() {
-    selectTabBar(this, 3);
   },
 
   onUnload() {

@@ -6,9 +6,20 @@
     <image class="hero-bg" src="/images/ti-banner.png" mode="aspectFill" />
     <view class="hero-shade"></view>
     <view class="hero-copy">
-      <view class="hero-kicker">COMMUNITY LEAGUE</view>
-      <view class="hero-title">今晚，组队开战</view>
-      <view class="hero-subtitle">和熟悉的队友，一起打出属于你们的精彩。</view>
+      <view class="hero-topline">
+        <view class="hero-intro">
+          <view class="hero-kicker">COMMUNITY LEAGUE</view>
+          <view class="hero-title">今晚，组队开战</view>
+          <view class="hero-subtitle">和熟悉的队友，一起打出属于你们的精彩。</view>
+        </view>
+        <navigator wx:if="{{popularLeague}}" class="hero-league-link" url="/pages/eleven-cup/eleven-cup?id={{popularLeague.id}}" hover-class="hero-league-link-pressed" aria-label="热门联赛，{{popularLeague.name}}">
+          <view class="hero-league-gear" aria-hidden="true"></view>
+          <view class="hero-league-face">
+            <text class="hero-league-label">热门联赛</text>
+            <text class="hero-league-name">{{popularLeague.name}}</text>
+          </view>
+        </navigator>
+      </view>
       <view wx:if="{{canCreate}}" class="hero-action" bindtap="goCreate" hover-class="hero-action-pressed">
         <text>创建比赛</text><text class="hero-action-icon">＋</text>
       </view>

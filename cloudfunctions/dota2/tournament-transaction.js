@@ -37,37 +37,10 @@ function buildRegistrationSummary(registrations) {
   };
 }
 
-async function mutateTournament(db, tournamentId, mutate, options) {
-  const opts = options || {};
-  const maxAttempts = Math.max(1, Number(opts.maxAttempts) || DEFAULT_MAX_ATTEMPTS);
-  const notFoundMessage = opts.notFoundMessage || '比赛不存在';
-
+async function runTransactionWithRetry(db, run, maxAttempts = DEFAULT_MAX_ATTEMPTS) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await db.runTransaction(async (transaction) => {
-        const ref = transaction.collection('tournaments').doc(tournamentId);
-        const result = await ref.get();
-        const tournament = result && result.data;
-        if (!tournament || (!opts.includeDeleted && tournament.deletedAt)) {
-          return { error: notFoundMessage };
-        }
-
-        const change = await mutate(tournament);
-        if (!change || change.error) return change || { error: '操作失败' };
-        if (change.data) {
-          const previousVersion = Number(tournament.updatedAt || tournament.createdAt || 0);
-          const updatedAt = Math.max(Date.now(), previousVersion + 1);
-          const updateData = Object.assign({}, change.data);
-          if (Object.prototype.hasOwnProperty.call(updateData, 'registrations')) {
-            Object.assign(updateData, buildRegistrationSummary(updateData.registrations));
-          }
-          await ref.update({
-            data: Object.assign(updateData, { updatedAt }),
-          });
-          return { result: change.result, updatedAt };
-        }
-        return { result: change.result };
-      });
+      return await db.runTransaction(run);
     } catch (error) {
       if (!isTransactionConflict(error) || attempt >= maxAttempts) throw error;
       await wait(retryDelay(attempt));
@@ -77,4 +50,34 @@ async function mutateTournament(db, tournamentId, mutate, options) {
   throw new Error('赛事更新失败，请重试');
 }
 
-module.exports = { mutateTournament, isTransactionConflict, countRegistrations, buildRegistrationSummary };
+async function mutateTournament(db, tournamentId, mutate, options) {
+  const opts = options || {};
+  const maxAttempts = Math.max(1, Number(opts.maxAttempts) || DEFAULT_MAX_ATTEMPTS);
+  const notFoundMessage = opts.notFoundMessage || '比赛不存在';
+
+  return runTransactionWithRetry(db, async (transaction) => {
+    const ref = transaction.collection('tournaments').doc(tournamentId);
+    const result = await ref.get();
+    const tournament = result && result.data;
+    if (!tournament || (!opts.includeDeleted && tournament.deletedAt)) {
+      return { error: notFoundMessage };
+    }
+
+    const change = await mutate(tournament);
+    if (!change || change.error) return change || { error: '操作失败' };
+    if (!change.data) return { result: change.result };
+
+    const previousVersion = Number(tournament.updatedAt || tournament.createdAt || 0);
+    const updatedAt = Math.max(Date.now(), previousVersion + 1);
+    const updateData = Object.assign({}, change.data);
+    if (Object.prototype.hasOwnProperty.call(updateData, 'registrations')) {
+      Object.assign(updateData, buildRegistrationSummary(updateData.registrations));
+    }
+    await ref.update({
+      data: Object.assign(updateData, { updatedAt }),
+    });
+    return { result: change.result, updatedAt };
+  }, maxAttempts);
+}
+
+module.exports = { runTransactionWithRetry, mutateTournament, isTransactionConflict, countRegistrations, buildRegistrationSummary };

@@ -21,6 +21,8 @@ Page({
     loadError: '',
     refreshError: false,
     user: null,
+    playerCard: null,
+    coinPaymentsConfigured: false,
     superAdmin: null,
     superAdminOpenid: '',
     isSuper: false,
@@ -53,6 +55,8 @@ Page({
           : null;
         this.setData({
           user,
+          playerCard: d.playerCard || user,
+          coinPaymentsConfigured: !!d.coinPaymentsConfigured,
           superAdmin: d.superAdmin,
           superAdminOpenid: d.superAdminOpenid || (d.superAdmin && d.superAdmin.openid) || '',
           isSuper: !!d.isSuper,

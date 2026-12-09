@@ -5,6 +5,7 @@
 }
 .my-nick {
   margin-bottom: 4rpx;
+  overflow-wrap: anywhere;
 }
 .staff-row {
   display: flex;

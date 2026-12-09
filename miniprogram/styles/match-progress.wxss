@@ -1,0 +1,10 @@
+.progress-grid { display:flex; gap:24rpx; }
+.progress-block { min-width:0; flex:1; }
+.progress-label { display:flex; align-items:baseline; justify-content:space-between; color:#8f9baa; font-size:22rpx; }
+.progress-value { color:#e5c47d; font-size:29rpx; font-weight:650; }
+.progress-total { color:#8e98a6; font-size:20rpx; font-weight:400; }
+.progress-track { height:7rpx; margin-top:10rpx; overflow:hidden; border-radius:8rpx; background:rgba(255,255,255,.1); }
+.progress-fill { height:100%; border-radius:inherit; }
+.captain-fill { background:linear-gradient(90deg,#b88442,#e6ca87); }
+.player-fill { background:linear-gradient(90deg,#52799c,#9bc6d9); }
+.substitute-fill { background:linear-gradient(90deg,#3f7d58,#8fc79a); }

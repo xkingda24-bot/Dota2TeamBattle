@@ -1,0 +1,80 @@
+<page-meta page-style="{{showForm ? 'overflow: hidden;' : ''}}" />
+
+<nav-bar title="联赛" />
+
+<view class="container leagues-page">
+  <view class="league-toolbar">
+    <text class="league-list-heading">全部联赛</text>
+    <button wx:if="{{canCreate}}" size="mini" class="league-create" bindtap="openForm" hover-class="league-create-pressed" aria-label="创建联赛">
+      <text class="league-create-plus" aria-hidden="true">＋</text>
+      <text>创建联赛</text>
+    </button>
+  </view>
+
+  <view wx:if="{{loadError}}" class="card league-list-status">
+    <text>{{loadError}}</text>
+    <button size="mini" class="btn-small btn-plain" bindtap="reload">重试</button>
+  </view>
+  <view wx:elif="{{loading && !leagues.length}}" class="card league-list-status">正在加载联赛…</view>
+  <view wx:elif="{{!leagues.length}}" class="empty">暂无联赛</view>
+
+  <view wx:for="{{leagues}}" wx:key="id" class="league-list-row">
+    <view wx:if="{{canCreate && revealedLeagueId === item.id}}" class="league-actions league-actions-{{revealedSide}}">
+      <button class="league-action league-edit" data-id="{{item.id}}" catchtap="openEditForm" aria-label="编辑{{item.name}}">编辑</button>
+      <button class="league-action league-delete" data-id="{{item.id}}" catchtap="confirmDelete" aria-label="删除{{item.name}}">删除</button>
+    </view>
+    <view
+      class="league-list-item {{revealedLeagueId === item.id ? 'league-list-item-open-' + revealedSide : ''}}"
+      data-id="{{item.id}}"
+      bindtap="openLeague"
+      bindlongpress="onCardLongPress"
+      bindtouchstart="startCardTouch"
+      bindtouchmove="moveCardTouch"
+      bindtouchend="endCardTouch"
+      bindtouchcancel="cancelCardTouch"
+      hover-class="league-list-pressed"
+    >
+      <view class="league-list-header">
+        <view class="league-list-emblem" aria-hidden="true"><view class="league-list-flag" /></view>
+        <view class="league-list-name">{{item.name}}</view>
+        <view class="league-list-chevron" aria-hidden="true" />
+      </view>
+      <view class="progress-grid league-list-progress">
+        <view class="progress-block">
+          <view class="progress-label"><text>队员</text><text class="progress-value">{{item.playerFilled == null ? '—' : item.playerFilled}}<text class="progress-total"> / {{item.playerLimit}}</text></text></view>
+          <view class="progress-track"><view class="progress-fill player-fill" style="width: {{item.playerLimit > 0 ? (item.playerFilled || 0) / item.playerLimit * 100 : 0}}%;"></view></view>
+        </view>
+        <view wx:if="{{item.waitlistLimit > 0}}" class="progress-block">
+          <view class="progress-label"><text>替补</text><text class="progress-value">{{item.waitlistFilled == null ? '—' : item.waitlistFilled}}<text class="progress-total"> / {{item.waitlistLimit}}</text></text></view>
+          <view class="progress-track"><view class="progress-fill substitute-fill" style="width: {{(item.waitlistFilled || 0) / item.waitlistLimit * 100}}%;"></view></view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <button wx:if="{{nextOffset !== null}}" size="mini" class="btn-small btn-plain league-more" loading="{{loading}}" disabled="{{loading || !!deletingId}}" bindtap="loadMore">加载更多联赛</button>
+</view>
+
+<view wx:if="{{canCreate && showForm}}" class="mask league-form-mask" catchtap="closeForm">
+  <form class="panel league-form" role="dialog" aria-label="{{editingLeague ? '编辑联赛' : '创建联赛'}}" bindsubmit="submitLeague" catchtap="noop">
+    <view class="panel-title">{{editingLeague ? '编辑联赛' : '创建联赛'}}</view>
+    <view class="league-field">
+      <view class="league-label">联赛名称</view>
+      <input class="input" name="name" value="{{editingLeague ? editingLeague.name : ''}}" maxlength="140" placeholder="输入联赛名称" placeholder-class="ph" disabled="{{saving}}" />
+    </view>
+    <view class="league-limits">
+      <view class="league-field">
+        <view class="league-label">队员数</view>
+        <input class="input" name="playerLimit" value="{{editingLeague ? '' + editingLeague.playerLimit : ''}}" type="number" maxlength="16" placeholder="输入人数" placeholder-class="ph" disabled="{{saving}}" />
+      </view>
+      <view class="league-field">
+        <view class="league-label">替补数</view>
+        <input class="input" name="waitlistLimit" value="{{editingLeague ? '' + editingLeague.waitlistLimit : ''}}" type="number" maxlength="16" placeholder="可填 0" placeholder-class="ph" disabled="{{saving}}" />
+      </view>
+    </view>
+    <view wx:if="{{formError}}" class="league-form-error" role="alert">{{formError}}</view>
+    <view class="league-form-actions">
+      <button size="mini" class="btn-small btn-plain" disabled="{{saving}}" bindtap="closeForm">取消</button>
+      <button size="mini" class="btn-small" form-type="submit" loading="{{saving}}" disabled="{{saving}}">{{editingLeague ? '保存修改' : '创建联赛'}}</button>
+    </view>
+  </form>
+</view>

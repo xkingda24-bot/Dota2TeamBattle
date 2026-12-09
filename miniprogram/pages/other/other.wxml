@@ -1,0 +1,14 @@
+<nav-bar title="其他" />
+
+<view class="container other-page">
+  <view class="other-grid">
+    <navigator class="card other-tile" url="/pages/blacklist/blacklist" hover-class="other-tile-pressed">
+      <view class="other-icon other-icon-ban" />
+      <text>禁赛名单</text>
+    </navigator>
+    <navigator class="card other-tile" url="/pages/dota-lookup/dota-lookup" hover-class="other-tile-pressed">
+      <view class="other-icon other-icon-record"><view /><view /><view /></view>
+      <text>战绩查询</text>
+    </navigator>
+  </view>
+</view>

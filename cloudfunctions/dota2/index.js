@@ -27,6 +27,8 @@ const grouping = require('./actions/grouping');
 const testTools = require('./actions/test-tools');
 const comments = require('./actions/comments');
 const weeklyVote = require('./actions/weekly-vote');
+const elevenCup = require('./actions/eleven-cup');
+const elevenCupCoins = require('./actions/eleven-cup-coins');
 
 const actions = Object.assign(
   {},
@@ -42,12 +44,14 @@ const actions = Object.assign(
   grouping,
   testTools,
   comments,
-  weeklyVote
+  weeklyVote,
+  elevenCup,
+  elevenCupCoins
 );
 
 /* ---------------- 入口 ---------------- */
 
-exports.main = async (event) => {
+exports.main = async (event = {}) => {
   try {
     const action = event.action || event.type;
     const fn = actions[action];

@@ -23,6 +23,14 @@ const REGISTRATION_PROFILE_FIELDS = {
   dota2VerifiedAt: true,
   dota2LeaderboardRank: true,
   dota2LookupSnapshot: true,
+  // 早期档案使用这些字段保存段位查询结果。
+  leaderboardRank: true,
+  leaderboard_rank: true,
+  dota2Lookup: true,
+  recentStats: true,
+  commonHeroes: true,
+  dota2SmurfWarning: true,
+  dota2PublicDataMissing: true,
   updatedAt: true,
   createdAt: true,
 };

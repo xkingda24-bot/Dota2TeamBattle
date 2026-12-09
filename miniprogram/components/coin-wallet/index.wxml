@@ -1,0 +1,25 @@
+<template name="refresh-wallet-balance">
+  <button size="mini" class="wallet-button" disabled="{{disabled}}" loading="{{loading}}" bindtap="refreshBalance">刷新余额</button>
+</template>
+
+<view class="card coin-wallet {{profileLayout ? 'coin-wallet-profile' : ''}}">
+  <view wx:if="{{profileLayout}}" class="wallet-profile">
+    <slot name="header" />
+  </view>
+  <view class="wallet-panel">
+    <view class="wallet-heading">
+      <text>我的刀币 <text class="wallet-balance">{{balance === null ? '—' : balance}}</text></text>
+    </view>
+    <block wx:if="{{enabled}}">
+      <view class="wallet-actions">
+        <template wx:if="{{!profileLayout}}" is="refresh-wallet-balance" data="{{disabled: busy || recharging || loading, loading: loading}}" />
+        <button size="mini" class="wallet-button" disabled="{{balance === null || busy || recharging || loading}}" loading="{{recharging}}" bindtap="recharge">充值刀币</button>
+        <template wx:if="{{profileLayout}}" is="refresh-wallet-balance" data="{{disabled: busy || recharging || loading, loading: loading}}" />
+        <slot name="action" />
+      </view>
+      <view wx:if="{{balanceError || message}}" class="wallet-status">{{balanceError || message}}</view>
+      <slot name="status" />
+    </block>
+    <view wx:else class="wallet-status">充值暂未开放</view>
+  </view>
+</view>

@@ -1,0 +1,24 @@
+.coin-wallet { border-radius: 18rpx; }
+.coin-wallet-profile { display: flex; align-items: center; gap: 20rpx; }
+.wallet-profile { flex: 2; min-width: 0; }
+.coin-wallet-profile .wallet-panel {
+  flex: 3;
+  min-width: 0;
+  padding-left: 20rpx;
+  border-left: 1rpx solid rgba(224, 181, 111, 0.14);
+}
+.wallet-heading { color: #e3e9f1; font-size: 26rpx; }
+.wallet-balance { margin-left: 10rpx; color: #efd29b; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wallet-actions { display: flex; align-items: center; gap: 12rpx; margin-top: 16rpx; }
+.wallet-status { margin-top: 16rpx; color: #b9c5d5; font-size: 23rpx; }
+.wallet-button { flex: none; margin: 0; color: #f2cd8b; background: #232c3a; font-size: 23rpx; }
+.wallet-button::after { border: 0; }
+.coin-wallet-profile .wallet-actions { gap: 8rpx; }
+.coin-wallet-profile .wallet-actions .wallet-button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8rpx;
+  font-size: 22rpx;
+  line-height: 58rpx;
+  white-space: nowrap;
+}

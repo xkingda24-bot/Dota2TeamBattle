@@ -5,9 +5,10 @@ const { db } = require('../db');
 const { ok, fail, getOpenId, ensureCollections } = require('../utils');
 const { COLLECTIONS } = require('../constants');
 const { canInitializeSuperAdmin } = require('../bootstrap');
-const { normalizeCardStyle } = require('../cards');
+const { decorateRegistrationCard } = require('../cards');
 const { getUser } = require('../users');
 const { getAdminsConfig, isSuper, isAdmin } = require('../permissions');
+const { coinSettings } = require('../eleven-cup-coins');
 
 module.exports = {
   /* 部署后一次性创建所需集合；普通业务请求不再执行集合初始化。 */
@@ -53,9 +54,12 @@ module.exports = {
       members.push({ openid: id, nickname: u ? u.nickname : '未设置昵称' });
     }
     const user = await getUser(openid);
-    if (user) user.cardStyle = normalizeCardStyle(user.cardStyle);
+    const playerCard = user ? decorateRegistrationCard({ openid, nickname: user.nickname }, user) : null;
+    if (user) user.cardStyle = playerCard.cardStyle;
     return ok({
       user,
+      playerCard,
+      coinPaymentsConfigured: !!coinSettings(),
       superAdminOpenid: cfg.superAdmin,
       superAdmin: members.find((m) => m.openid === cfg.superAdmin) || null,
       isSuper: await isSuper(openid),

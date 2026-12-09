@@ -31,9 +31,9 @@ const mockWx = () => {
 // 1. 五个 tab 页是顶级入口，不显示返回键
 [
   'pages/index/index',
-  'pages/blacklist/blacklist',
+  'pages/leagues/leagues',
   'pages/history/history',
-  'pages/dota-lookup/dota-lookup',
+  'pages/other/other',
   'pages/staff/staff',
 ].forEach((route) => {
   mockWx();
@@ -52,6 +52,9 @@ const mockWx = () => {
   'pages/season-points/season-points',
   'pages/register/register',
   'pages/draft/draft',
+  'pages/blacklist/blacklist',
+  'pages/dota-lookup/dota-lookup',
+  'pages/eleven-cup/eleven-cup',
 ].forEach((route) => {
   mockWx();
   global.getCurrentPages = () => [{ route: 'pages/history/history' }, { route }];

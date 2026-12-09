@@ -15,15 +15,12 @@
     <view class="sub">刷新失败，当前显示的是上次加载的数据。</view>
     <view class="btn-small btn-plain" bindtap="retryLoad">重新加载</view>
   </view>
-  <!-- 我的资料 -->
-  <view class="card">
-    <view class="row">
-      <view>
-        <view class="card-title my-nick">{{user ? user.nickname : '未设置昵称'}}</view>
-        <view class="sub">微信自动登录</view>
-      </view>
+  <coin-wallet enabled="{{coinPaymentsConfigured}}" profile-layout="{{true}}">
+    <view slot="header">
+      <view class="card-title my-nick">{{user ? user.nickname : '未设置昵称'}}</view>
+      <view class="sub">微信自动登录</view>
     </view>
-  </view>
+  </coin-wallet>
 
   <view class="card profile-card-showcase">
     <view class="row">
@@ -36,7 +33,7 @@
         <view class="btn-small btn-plain" bindtap="goCardStyle">{{user ? '装扮名片' : '先设置资料'}}</view>
       </view>
     </view>
-    <player-card wx:if="{{user}}" player="{{user}}" card-style="{{user.cardStyle}}" />
+    <player-card wx:if="{{playerCard}}" player="{{playerCard}}" card-style="{{playerCard.cardStyle}}" />
     <view wx:else class="sub">设置昵称后即可创建并预览自己的专属名片。</view>
   </view>
 

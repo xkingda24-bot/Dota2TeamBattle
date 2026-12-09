@@ -5,8 +5,7 @@
 const { db, _ } = require('./db');
 const { getOpenId } = require('./utils');
 const { MAX_COMMENT_LENGTH, MAX_COMMENTS } = require('./constants');
-const { normalizeCardStyle } = require('./cards');
-const { publicDotaCardFields } = require('./card-profile');
+const { decorateRegistrationCard } = require('./cards');
 const { REGISTRATION_PROFILE_FIELDS, getUser, getUsersByOpenids } = require('./users');
 const { hasTournamentCreateAccess } = require('./create-permission');
 const { getAdminsConfig, isSuper, isAdmin, canManageTournament } = require('./permissions');
@@ -172,19 +171,7 @@ async function decorateRegistrationSnapshot(snapshot) {
     registrations.map((registration) => registration && registration.openid),
     REGISTRATION_PROFILE_FIELDS
   );
-  const decorated = registrations.map((registration) => {
-    const member = registration || {};
-    const profile = profiles[member.openid];
-    const cardPlayer = Object.assign({}, member);
-    if (profile) {
-      ['nickname', 'mmr', 'roles', 'signature'].forEach((field) => {
-        if (Object.prototype.hasOwnProperty.call(profile, field)) cardPlayer[field] = profile[field];
-      });
-    }
-    return Object.assign(cardPlayer, publicDotaCardFields(cardPlayer.mmr, profile || cardPlayer, null), {
-      cardStyle: profile ? normalizeCardStyle(profile.cardStyle) : normalizeCardStyle(cardPlayer.cardStyle),
-    });
-  });
+  const decorated = registrations.map((registration) => decorateRegistrationCard(registration, profiles[registration?.openid]));
   const myReg = snapshot.myReg
     ? decorated.find((registration) => registration.openid === snapshot.myReg.openid) || snapshot.myReg
     : null;
@@ -549,32 +536,10 @@ async function composeTournament(t, myOpenid) {
   (t.captainOrder || []).forEach(addMemberOpenid);
   ((t.draft && t.draft.picks) || []).forEach((team) => (team || []).forEach(addMemberOpenid));
   const [userProfiles, adminConfig] = await Promise.all([
-    getUsersByOpenids(profileOpenids),
+    getUsersByOpenids(profileOpenids, REGISTRATION_PROFILE_FIELDS),
     getAdminsConfig(),
   ]);
-  const cardStyles = {};
-  Object.keys(userProfiles).forEach((openid) => {
-    cardStyles[openid] = normalizeCardStyle(userProfiles[openid].cardStyle);
-  });
-  const decorateCardPlayer = (member) => {
-    const snapshot = member || {};
-    const profile = userProfiles[snapshot.openid];
-    const cardPlayer = Object.assign({}, snapshot);
-    // The registration/team document keeps role and team metadata, while the
-    // card content follows the user's current profile just like 我的.
-    if (profile) {
-      ['nickname', 'mmr', 'roles', 'signature'].forEach((field) => {
-        if (Object.prototype.hasOwnProperty.call(profile, field)) cardPlayer[field] = profile[field];
-      });
-    }
-    return Object.assign(cardPlayer, publicDotaCardFields(
-      cardPlayer.mmr,
-      profile || cardPlayer,
-      null
-    ), {
-      cardStyle: cardStyles[snapshot.openid] || normalizeCardStyle(cardPlayer.cardStyle),
-    });
-  };
+  const decorateCardPlayer = (member) => decorateRegistrationCard(member, userProfiles[member?.openid]);
   const registrations = rawRegistrations.map((r) => decorateCardPlayer(r));
   // 系统分组模式无队长名额；队员名额 = 队伍数 × 每组人数（K）
   const captainTotal = mode === 'auto' ? 0 : t.N;

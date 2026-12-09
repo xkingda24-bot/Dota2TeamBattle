@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "十一杯联赛",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "coin-wallet": "/components/coin-wallet/index",
+    "player-card": "/components/player-card/index"
+  }
+}

@@ -1,0 +1,156 @@
+<page-meta page-style="{{rankingOpen ? 'overflow: hidden;' : ''}}" />
+
+<template name="rank-crest">
+  <view class="rank-crest rank-crest-{{position}}" aria-label="第{{position}}名">
+    <text>{{position}}</text>
+  </view>
+</template>
+
+<template name="contributor-rows">
+  <view wx:for="{{items}}" wx:key="position" class="ranking-row {{item.position <= 3 ? 'ranking-row-top ranking-row-' + item.position : ''}}">
+    <view class="ranking-position">
+      <template wx:if="{{item.position <= 3}}" is="rank-crest" data="{{position: item.position}}" />
+      <text wx:else>{{item.position}}</text>
+    </view>
+    <text class="ranking-name">{{item.nickname}}</text>
+    <text class="ranking-coins">{{item.contributedCoins}}</text>
+  </view>
+</template>
+
+<nav-bar title="{{league && league.name ? league.name : (leagueId === 'elevenCup' ? '十一杯联赛' : '联赛')}}" />
+
+<view class="league-page">
+  <view class="card coin-pool-card">
+    <view class="coin-pool-hero">
+      <view class="coin-aegis" aria-hidden="true">
+        <view class="coin-aegis-ring" />
+        <image class="coin-aegis-image" src="/images/dota2-aegis.png" mode="aspectFit" />
+      </view>
+      <view class="coin-pool-heading">
+        <text class="coin-pool-label">刀币池</text>
+        <view class="coin-pool-total">
+          <text class="coin-pool-value">{{league ? (league.coinPoolCount || 0) : '—'}}</text>
+          <text wx:if="{{league}}" class="coin-pool-unit">刀币</text>
+        </view>
+        <button wx:if="{{league}}" size="mini" class="coin-ranking-button" bindtap="openRanking">
+          <text>榜单</text><view class="coin-ranking-arrow" aria-hidden="true" />
+        </button>
+      </view>
+    </view>
+    <view wx:if="{{league}}" class="coin-top">
+      <view class="coin-top-heading">
+        <text class="coin-top-title">贡献前三</text>
+        <text wx:if="{{topRanking.length}}" class="coin-top-unit">投入刀币</text>
+      </view>
+      <view wx:if="{{topRanking.length}}" class="coin-podium {{topRanking.length === 3 ? 'coin-podium-full' : ''}}">
+        <view wx:for="{{topRanking}}" wx:key="position" class="coin-podium-entry coin-podium-{{item.position}}">
+          <template is="rank-crest" data="{{position: item.position}}" />
+          <text class="coin-podium-name">{{item.nickname}}</text>
+          <text class="coin-podium-coins">{{item.contributedCoins}}</text>
+        </view>
+      </view>
+      <view wx:elif="{{topRankingLoading}}" class="coin-top-state">正在加载…</view>
+      <view wx:elif="{{topRankingError}}" class="coin-top-state" bindtap="loadTopContributors">加载失败，点击重试</view>
+      <view wx:else class="coin-top-state">暂无贡献记录</view>
+    </view>
+  </view>
+
+  <view wx:if="{{loadError}}" class="card league-notice">
+    <text>{{loadError}}</text>
+    <button class="league-link" size="mini" bindtap="loadLeague">重试</button>
+  </view>
+  <view wx:elif="{{!league}}" class="card league-notice">正在加载报名信息…</view>
+
+  <block wx:if="{{league}}">
+    <coin-wallet id="league-coin-wallet" league-id="{{leagueId}}" enabled="{{league.coinPaymentsConfigured}}" busy="{{!!saving}}" bind:walletchange="onWalletChange" bind:busychange="onWalletBusy">
+      <button slot="action" size="mini" class="league-link coin-contribution-button" disabled="{{(!pendingContribution && coinBalance === null) || !!saving || walletBusy}}" loading="{{saving === 'contribution'}}" bindtap="contributeCoins">{{pendingContribution ? '核对 ' + pendingContribution.quantity + ' 刀币' : '投入刀币'}}</button>
+      <view slot="status" class="coin-contribution-status">{{coinMessage || (pendingContribution ? '有一笔刀币投入待确认' : '投入刀币会计入联赛榜单。')}}</view>
+    </coin-wallet>
+
+    <view class="card">
+      <view class="card-title">报名名额</view>
+      <view class="divider"></view>
+      <view class="row">
+        <block wx:for="{{league.groups}}" wx:key="role">
+          <view wx:if="{{item.limit > 0}}" class="progress-item">
+            <view class="num">{{item.roster.length}}/{{item.limit}}</view>
+            <view class="sub">{{item.label}}</view>
+          </view>
+        </block>
+        <view class="spacer"></view>
+        <view class="tag tag-gray">{{league.registrationOpen ? '免费报名' : '报名已截止'}}</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">我的报名</view>
+      <view wx:if="{{league.myRole}}" class="row">
+        <view class="tag tag-green">已报名：{{league.myRole === 'player' ? '队员' : '替补'}}</view>
+        <view class="spacer"></view>
+        <button wx:if="{{league.registrationOpen}}" size="mini" class="btn-small btn-danger" disabled="{{loading || !!saving}}" loading="{{saving === 'cancel'}}" bindtap="confirmCancellation">取消报名</button>
+        <view wx:else class="tag tag-gray">报名已锁定</view>
+      </view>
+      <view wx:elif="{{!league.registrationOpen}}" class="sub">报名已截止</view>
+      <view wx:elif="{{!league.hasNickname}}">
+        <view class="sub">请先完善个人资料</view>
+        <view class="btn btn-plain" bindtap="goProfile">去完善</view>
+      </view>
+      <view wx:else>
+        <view class="divider"></view>
+        <view class="sub">选择报名身份</view>
+        <view wx:if="{{league.groups[0].roster.length < league.groups[0].limit || league.groups[1].roster.length < league.groups[1].limit}}" class="btn {{loading || saving ? 'btn-disabled' : ''}}" aria-disabled="{{loading || !!saving}}" bindtap="register" data-role="player">
+          {{saving === 'player' ? '提交中…' : league.groups[0].roster.length >= league.groups[0].limit ? '队员已满，报名后加入替补' : '报名队员'}}
+        </view>
+        <view wx:else class="btn btn-disabled">{{league.groups[1].limit ? '队员与替补名额已满' : '队员名额已满'}}</view>
+        <view wx:if="{{league.groups[1].roster.length < league.groups[1].limit}}" class="btn btn-plain {{loading || saving ? 'btn-disabled' : ''}}" aria-disabled="{{loading || !!saving}}" bindtap="register" data-role="waitlist">{{saving === 'waitlist' ? '提交中…' : '报名替补'}}</view>
+        <view wx:elif="{{league.groups[1].limit > 0}}" class="btn btn-plain btn-disabled">替补名额已满</view>
+      </view>
+      <view wx:if="{{registrationError}}" class="signup-error" role="alert">{{registrationError}}</view>
+    </view>
+
+    <view class="card">
+      <view class="row">
+        <block wx:for="{{league.groups}}" wx:key="role">
+          <view wx:if="{{item.limit > 0}}" class="tab {{index === rosterIndex ? 'tab-active' : ''}}" data-index="{{index}}" bindtap="selectRoster">{{item.label}}（{{item.roster.length}}）</view>
+        </block>
+      </view>
+      <view class="divider"></view>
+      <view wx:if="{{!league.groups[rosterIndex].roster.length}}" class="empty">还没有{{league.groups[rosterIndex].label}}报名</view>
+      <view wx:for="{{league.groups[rosterIndex].roster}}" wx:key="position" class="reg-row">
+        <player-card player="{{item.player || item}}" card-style="{{item.player.cardStyle}}" />
+      </view>
+    </view>
+  </block>
+</view>
+
+<view wx:if="{{rankingOpen}}" class="mask ranking-mask" catchtap="closeRanking">
+  <view class="panel ranking-panel" role="dialog" aria-label="贡献榜单" catchtap="noop">
+    <view class="ranking-heading">
+      <image class="ranking-aegis" src="/images/dota2-aegis.png" mode="aspectFit" aria-hidden="true" />
+      <text class="ranking-title">刀币贡献榜</text>
+      <button size="mini" class="ranking-close" bindtap="closeRanking" aria-label="关闭榜单">×</button>
+    </view>
+    <view class="ranking-content">
+      <view wx:if="{{rankingLoading && !ranking.length}}" class="ranking-state">正在加载…</view>
+      <view wx:elif="{{rankingError}}" class="ranking-state" bindtap="retryRanking">{{rankingError}}，点击重试</view>
+      <view wx:elif="{{!ranking.length}}" class="ranking-state">暂无贡献记录</view>
+      <view wx:else class="ranking-rows {{rankingLoading ? 'ranking-updating' : ''}}">
+        <view class="ranking-columns">
+          <text class="ranking-position">排名</text>
+          <text class="ranking-name">玩家</text>
+          <text class="ranking-coins">投入刀币</text>
+        </view>
+        <template is="contributor-rows" data="{{items: ranking}}" />
+      </view>
+    </view>
+    <view wx:if="{{rankingTotalPages > 1}}" class="ranking-pagination">
+      <button size="mini" class="ranking-page-button" data-page="{{rankingPage - 1}}" disabled="{{rankingPage <= 1 || rankingLoading}}" bindtap="selectRankingPage" aria-label="上一页">‹</button>
+      <block wx:for="{{rankingPageItems}}" wx:key="key">
+        <text wx:if="{{item.ellipsis}}" class="ranking-ellipsis">…</text>
+        <button wx:else id="league-ranking-page-{{item.page}}" size="mini" class="ranking-page-button {{item.active ? 'ranking-page-current' : ''}}" data-page="{{item.page}}" disabled="{{rankingLoading || item.active}}" bindtap="selectRankingPage">{{item.label}}</button>
+      </block>
+      <button size="mini" class="ranking-page-button" data-page="{{rankingPage + 1}}" disabled="{{rankingPage >= rankingTotalPages || rankingLoading}}" bindtap="selectRankingPage" aria-label="下一页">›</button>
+    </view>
+    <view wx:if="{{rankingLimited && !rankingError}}" class="ranking-limit-note">当前榜单最多显示前 30 名</view>
+  </view>
+</view>

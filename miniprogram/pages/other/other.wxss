@@ -1,0 +1,33 @@
+.other-page { padding-bottom: calc(140rpx + env(safe-area-inset-bottom)); }
+.other-grid { display: grid; grid-template: repeat(6, auto) / repeat(2, minmax(0, 1fr)); gap: 18rpx; }
+.other-tile {
+  display: flex;
+  aspect-ratio: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22rpx;
+  margin: 0;
+  border-radius: 18rpx;
+  background: radial-gradient(ellipse at top, #222b3a, #141923 76%);
+  color: #eaddc6;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.other-tile-pressed { opacity: .7; }
+.other-icon { width: 56rpx; height: 56rpx; box-sizing: border-box; color: #e8c27c; }
+.other-icon-ban { position: relative; border: 3rpx solid currentColor; border-radius: 50%; }
+.other-icon-ban::after {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 3rpx;
+  background: currentColor;
+  content: '';
+  transform: rotate(45deg);
+}
+.other-icon-record { display: flex; align-items: flex-end; justify-content: center; gap: 7rpx; padding-bottom: 5rpx; border-bottom: 3rpx solid currentColor; }
+.other-icon-record view { width: 7rpx; height: 20rpx; border-radius: 3rpx; background: currentColor; }
+.other-icon-record view:nth-child(2) { height: 37rpx; }
+.other-icon-record view:nth-child(3) { height: 29rpx; }

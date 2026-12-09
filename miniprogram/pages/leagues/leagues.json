@@ -1,0 +1,5 @@
+{
+  "navigationBarTitleText": "联赛",
+  "enablePullDownRefresh": true,
+  "usingComponents": { "nav-bar": "/components/nav-bar/index" }
+}

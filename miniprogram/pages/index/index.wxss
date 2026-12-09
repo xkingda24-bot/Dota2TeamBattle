@@ -1,4 +1,6 @@
 /* Homepage visual system: night battlefield surfaces with restrained gold accents. */
+@import "../../styles/match-progress.wxss";
+
 .home-page {
   min-height: 100vh;
   padding: 20rpx 24rpx 48rpx;
@@ -11,8 +13,72 @@
 .hero-bg,.hero-shade { position:absolute; top:0; left:0; width:100%; height:100%; }
 .hero-bg { opacity:.8; filter:saturate(.82) contrast(1.06); }
 .hero-shade { background:linear-gradient(90deg,rgba(9,13,20,.95) 0%,rgba(9,13,20,.74) 48%,rgba(9,13,20,.22) 100%),linear-gradient(180deg,rgba(8,12,18,.08),rgba(8,12,18,.73)); }
-.hero-copy { position:relative; z-index:2; padding:42rpx 34rpx 34rpx; }
+.hero-copy { position:relative; z-index:2; padding:22rpx 34rpx 34rpx; }
 .hero-kicker,.section-kicker { color:#d7b46f; font-size:19rpx; font-weight:700; letter-spacing:4rpx; }
+.hero-topline { display:flex; align-items:flex-start; gap:20rpx; }
+.hero-intro { flex:1; min-width:0; padding-top:18rpx; }
+.hero-league-link {
+  position: relative;
+  flex: none;
+  width: 172rpx;
+  height: 172rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 28rpx rgba(234, 164, 68, .23);
+}
+.hero-league-gear {
+  position: absolute;
+  inset: 0;
+  background: #c89552;
+  background: conic-gradient(from 15deg, #f4d491, #ae7538, #e7b772, #865425, #f7db9e, #b9783d, #f4d491);
+  clip-path: polygon(
+    42.0% 8.8%, 44.9% 1.3%, 55.1% 1.3%, 58.0% 8.8%,
+    63.7% 10.3%, 69.9% 5.2%, 78.8% 10.4%, 77.6% 18.3%,
+    81.7% 22.4%, 89.6% 21.2%, 94.8% 30.1%, 89.7% 36.3%,
+    91.2% 42.0%, 98.7% 44.9%, 98.7% 55.1%, 91.2% 58.0%,
+    89.7% 63.7%, 94.8% 69.9%, 89.6% 78.8%, 81.7% 77.6%,
+    77.6% 81.7%, 78.8% 89.6%, 69.9% 94.8%, 63.7% 89.7%,
+    58.0% 91.2%, 55.1% 98.7%, 44.9% 98.7%, 42.0% 91.2%,
+    36.3% 89.7%, 30.1% 94.8%, 21.2% 89.6%, 22.4% 81.7%,
+    18.3% 77.6%, 10.4% 78.8%, 5.2% 69.9%, 10.3% 63.7%,
+    8.8% 58.0%, 1.3% 55.1%, 1.3% 44.9%, 8.8% 42.0%,
+    10.3% 36.3%, 5.2% 30.1%, 10.4% 21.2%, 18.3% 22.4%,
+    22.4% 18.3%, 21.2% 10.4%, 30.1% 5.2%, 36.3% 10.3%
+  );
+  animation: hero-league-gear-spin 12s linear infinite;
+  pointer-events: none;
+}
+@keyframes hero-league-gear-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .hero-league-gear { animation: none; } }
+.hero-league-face {
+  position: absolute;
+  inset: 19rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+  padding: 12rpx 8rpx;
+  border: 2rpx solid rgba(224, 176, 102, .72);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at top, #41301e, #171c26 80%);
+  box-shadow: 0 0 0 2rpx #302317, inset 0 0 18rpx rgba(242, 180, 90, .14);
+  text-align: center;
+}
+.hero-league-label { color:#e4af70; font-size:17rpx; font-weight:650; line-height:1.2; }
+.hero-league-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: #fff0ce;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.hero-league-link-pressed { opacity:.8; transform:scale(.98); }
 .hero-title { margin-top:18rpx; color:#f6f0e4; font-size:48rpx; font-weight:700; letter-spacing:2rpx; line-height:1.25; text-shadow:0 4rpx 20rpx rgba(0,0,0,.55); }
 .hero-subtitle { max-width:430rpx; margin-top:12rpx; color:#bac5d2; font-size:24rpx; line-height:1.65; }
 .hero-action { display:flex; align-items:center; justify-content:space-between; width:220rpx; margin-top:28rpx; padding:15rpx 20rpx 15rpx 24rpx; border-radius:10rpx; color:#21180b; background:linear-gradient(110deg,#efd79f,#c79c52); box-shadow:0 8rpx 20rpx rgba(0,0,0,.24); font-size:26rpx; font-weight:700; }
@@ -88,16 +154,6 @@
 .phase-finished { color:#a6b0bd; background:rgba(146,161,180,.13); }
 .admin-menu { display:flex; align-items:center; justify-content:center; width:48rpx; height:48rpx; color:#8591a1; font-size:25rpx; letter-spacing:2rpx; }
 .match-rule { height:1rpx; margin:22rpx 0 20rpx; background:rgba(218,190,133,.11); }
-.progress-grid { display:flex; gap:24rpx; }
-.progress-block { min-width:0; flex:1; }
-.progress-label { display:flex; align-items:baseline; justify-content:space-between; color:#8f9baa; font-size:22rpx; }
-.progress-value { color:#e5c47d; font-size:29rpx; font-weight:650; }
-.progress-total { color:#8e98a6; font-size:20rpx; font-weight:400; }
-.progress-track { height:7rpx; margin-top:10rpx; overflow:hidden; border-radius:8rpx; background:rgba(255,255,255,.1); }
-.progress-fill { height:100%; border-radius:inherit; }
-.captain-fill { background:linear-gradient(90deg,#b88442,#e6ca87); }
-.player-fill { background:linear-gradient(90deg,#52799c,#9bc6d9); }
-.substitute-fill { background:linear-gradient(90deg,#3f7d58,#8fc79a); }
 .match-footer { display:flex; align-items:center; justify-content:space-between; gap:12rpx; margin-top:20rpx; padding-top:18rpx; border-top:1rpx solid rgba(218,190,133,.09); }
 .creator { overflow:hidden; color:#808d9e; font-size:20rpx; text-overflow:ellipsis; white-space:nowrap; }
 .creator text { color:#b3bdca; }
