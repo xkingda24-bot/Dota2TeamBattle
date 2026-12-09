@@ -25,6 +25,7 @@ const CARD_PAGE_SIZE = 10; // 积分榜一页 10 张玩家名片
 // 取 6 条留出固定开销余量；写不完由下一次调用按 appliedEntries 续跑。
 const SETTLE_BATCH_SIZE = 6;
 let schemaPromise = null;
+let seasonConfigCache = null;
 
 function ok(data) {
   return { success: true, data };
@@ -76,9 +77,15 @@ async function initializeSchema() {
   }
 
   const now = Date.now();
+  const seasonConfigResult = await db.collection('seasonConfigs')
+    .where({ _id: _.in(SEASONS.map((season) => season.seasonId)) })
+    .limit(100)
+    .get();
+  const existingSeasonIds = new Set((seasonConfigResult.data || []).map((item) => String(item._id)));
   for (const season of SEASONS) {
     const active = now >= season.startAt && now < season.endAt;
-    await seedDocument('seasonConfigs', season.seasonId, {
+    if (existingSeasonIds.has(season.seasonId)) continue;
+    await db.collection('seasonConfigs').doc(season.seasonId).set({ data: {
       seasonId: season.seasonId,
       displayName: season.label,
       timezone: 'Asia/Shanghai',
@@ -89,7 +96,7 @@ async function initializeSchema() {
       ruleVersion: RULE_VERSION,
       createdAt: now,
       updatedAt: now,
-    });
+    } });
   }
   await seedDocument('seasonRules', RULE_VERSION, {
     ruleVersion: RULE_VERSION,
@@ -106,13 +113,13 @@ async function initializeSchema() {
 
   // 赛季配置里记着「当前规则版本」，规则升级后要跟着更新，否则结算会报版本不一致。
   // 历史流水各自带着自己的 ruleVersion，不受影响。
-  const configs = await db.collection('seasonConfigs').limit(100).get();
-  for (const config of (configs.data || [])) {
+  for (const config of (seasonConfigResult.data || [])) {
     if (!config || config.seasonId === undefined || config.ruleVersion === RULE_VERSION) continue;
     await db.collection('seasonConfigs').doc(config._id).update({
       data: { ruleVersion: RULE_VERSION, previousRuleVersion: String(config.ruleVersion || ''), updatedAt: now },
     });
   }
+  seasonConfigCache = null;
 }
 
 async function ensureSchema() {
@@ -226,8 +233,8 @@ async function settleTournamentInternal(tournament, options) {
   const opts = options || {};
   const standings = calculateStandings(tournament, resolveBracket(tournament), tournament.teams);
   const plan = buildSettlementPlan(tournament, standings, { now: Date.now() });
-  const seasonQuery = await db.collection('seasonConfigs').where({ seasonId: plan.seasonId }).limit(1).get();
-  const seasonConfig = seasonQuery.data && seasonQuery.data[0];
+  const seasonConfigs = await getSeasonConfigMap();
+  const seasonConfig = seasonConfigs.get(plan.seasonId);
   if (!seasonConfig || !seasonConfig.enabled) throw new Error('该赛季积分功能尚未启用');
   if (seasonConfig.ruleVersion !== RULE_VERSION) throw new Error('该赛季规则版本与当前云函数不一致');
 
@@ -323,14 +330,6 @@ function normalizeSeasonId(value) {
   return getSeasonById(id) ? id : '';
 }
 
-async function getUserRecord(openid) {
-  const explicit = await db.collection('users').where({ openid }).limit(10).get();
-  const owned = (explicit.data || []).find((item) => item && item._openid === openid);
-  if (owned) return owned;
-  const fallback = await db.collection('users').where({ _openid: openid }).limit(10).get();
-  return fallback.data && fallback.data[0] || (explicit.data || [])[0] || null;
-}
-
 async function getUsersByOpenids(openids) {
   const unique = Array.from(new Set((openids || []).filter(Boolean)));
   if (!unique.length) return {};
@@ -386,11 +385,23 @@ function seasonStatus(season, timestamp) {
   return now >= season.startAt && now < season.endAt ? 'active' : now < season.startAt ? 'upcoming' : 'closed';
 }
 
-async function getSeasonSummaries() {
+async function getSeasonConfigMap() {
+  if (seasonConfigCache && Date.now() - seasonConfigCache.loadedAt < 30 * 1000) {
+    return seasonConfigCache.value;
+  }
+  const result = await db.collection('seasonConfigs')
+    .where({ seasonId: _.in(SEASONS.map((season) => season.seasonId)) })
+    .limit(100)
+    .get();
+  const value = new Map((result.data || []).map((config) => [String(config.seasonId), config]));
+  seasonConfigCache = { value, loadedAt: Date.now() };
+  return value;
+}
+
+function getSeasonSummaries(configs) {
   const now = Date.now();
-  return Promise.all(SEASONS.map(async (season) => {
-    const result = await db.collection('seasonConfigs').where({ seasonId: season.seasonId }).limit(1).get();
-    const config = result.data && result.data[0];
+  return SEASONS.map((season) => {
+    const config = configs.get(season.seasonId);
     return {
       code: season.seasonId,
       short: season.seasonId.slice(-2),
@@ -399,7 +410,7 @@ async function getSeasonSummaries() {
       status: seasonStatus(season, now),
       enabled: !!(config && config.enabled),
     };
-  }));
+  });
 }
 
 /**
@@ -436,10 +447,19 @@ async function rankOfAccount(seasonId, account, units, totalPlayers) {
 /**
  * 统计一批玩家本赛季的冠 / 亚 / 季次数：直接数积分流水里的名次，不改动余额。
  */
-async function countHonorsFor(seasonId, openids) {
+function honorsFromAccount(account) {
+  return {
+    champions: Number(account && account.honorsChampions) || 0,
+    runnersUp: Number(account && account.honorsRunnersUp) || 0,
+    thirds: Number(account && account.honorsThirds) || 0,
+  };
+}
+
+async function countLegacyHonors(seasonId, openids, accounts) {
   const unique = Array.from(new Set((openids || []).map((openid) => String(openid || '').trim()).filter(Boolean)));
   const map = new Map();
   if (!unique.length) return map;
+  const accountByOpenid = new Map((accounts || []).map((account) => [String(account.openid || ''), account]));
   for (let offset = 0; offset < 2000; offset += 100) {
     const result = await db.collection('seasonPointLedger')
       .where({ seasonId, openid: _.in(unique), rank: _.in([1, 2, 3]) })
@@ -460,15 +480,62 @@ async function countHonorsFor(seasonId, openids) {
     });
     if (list.length < 100) break;
   }
+
+  // Upgrade old account snapshots only if their settlement fields did not
+  // change while the legacy ledger was being read.
+  await Promise.all(unique.map(async (openid) => {
+    const account = accountByOpenid.get(openid);
+    if (!account || account.honorsVersion === 1 || !account._id ||
+        account.balanceUnits == null || account.settledMatches == null) return;
+    const honors = map.get(openid) || { champions: 0, runnersUp: 0, thirds: 0 };
+    const accountFilter = {
+      _id: account._id,
+      balanceUnits: account.balanceUnits,
+      settledMatches: account.settledMatches,
+    };
+    if (account.updatedAt != null) accountFilter.updatedAt = account.updatedAt;
+    try {
+      await db.collection('seasonAccounts').where(accountFilter).update({
+        data: {
+          honorsVersion: 1,
+          honorsChampions: honors.champions,
+          honorsRunnersUp: honors.runnersUp,
+          honorsThirds: honors.thirds,
+        },
+      });
+    } catch (error) {
+      // A concurrent settlement changes the account snapshot. Keep the ledger
+      // result for this response and retry the upgrade on its next read.
+    }
+  }));
   return map;
+}
+
+async function getSeasonHonors(seasonId, openids, accounts) {
+  const unique = Array.from(new Set((openids || []).map((openid) => String(openid || '').trim()).filter(Boolean)));
+  const accountByOpenid = new Map((accounts || []).map((account) => [String(account.openid || ''), account]));
+  const result = new Map();
+  const legacy = [];
+  unique.forEach((openid) => {
+    const account = accountByOpenid.get(openid);
+    if (account && account.honorsVersion === 1) result.set(openid, honorsFromAccount(account));
+    else if (account) legacy.push(openid);
+    else result.set(openid, { champions: 0, runnersUp: 0, thirds: 0 });
+  });
+  if (!legacy.length) return result;
+  const legacyHonors = await countLegacyHonors(seasonId, legacy, accounts);
+  legacy.forEach((openid) => {
+    result.set(openid, legacyHonors.get(openid) || { champions: 0, runnersUp: 0, thirds: 0 });
+  });
+  return result;
 }
 
 async function getSeasonPage(openid, event) {
   const requestedSeason = normalizeSeasonId(event.seasonId);
   if (event.seasonId && !requestedSeason) throw new Error('赛季编号无效');
   const seasonId = requestedSeason || defaultSeason(Date.now()).seasonId;
-  const result = await db.collection('seasonConfigs').where({ seasonId }).limit(1).get();
-  const config = result.data && result.data[0];
+  const seasonConfigs = await getSeasonConfigMap();
+  const config = seasonConfigs.get(seasonId);
   if (!config || !config.enabled) throw new Error('该赛季积分功能尚未开放');
 
   const accountId = sha256(seasonId + ':' + openid);
@@ -500,9 +567,14 @@ async function getSeasonPage(openid, event) {
     pageAccounts = (pageResult && pageResult.data) || [];
   }
   const myUnits = Number(myAccount && myAccount.balanceUnits) || 0;
-  const myRank = myAccount ? await rankOfAccount(seasonId, myAccount, myUnits, totalPlayers) : null;
+  const myBoardIndex = pageAccounts.findIndex((account) => String(account.openid || '') === openid);
+  const myRank = myAccount
+    ? myBoardIndex >= 0
+      ? pageStart + myBoardIndex + 1
+      : await rankOfAccount(seasonId, myAccount, myUnits, totalPlayers)
+    : null;
   const profileMap = await getUsersByOpenids(pageAccounts.map((item) => item.openid).concat(openid));
-  const honorByOpenid = await countHonorsFor(seasonId, pageAccounts.map((item) => item.openid));
+  const honorByOpenid = await getSeasonHonors(seasonId, pageAccounts.map((item) => item.openid), pageAccounts);
   const leaderboard = pageAccounts.map((item, index) => {
     const profile = profileMap[item.openid] || {};
     return {
@@ -517,10 +589,10 @@ async function getSeasonPage(openid, event) {
       player: buildCardPlayer(profile, item),
     };
   });
-  const profile = profileMap[openid] || await getUserRecord(openid) || {};
+  const profile = profileMap[openid] || {};
 
   let ledger = [];
-  if (openid) {
+  if (openid && event.includeRecords !== false) {
     const ledgerResult = await db.collection('seasonPointLedger')
       .where({ seasonId, openid })
       .orderBy('eventAt', 'desc')
@@ -536,7 +608,7 @@ async function getSeasonPage(openid, event) {
       enabled: !!config.enabled,
       displayName: config.displayName || season.label,
     }),
-    seasons: await getSeasonSummaries(),
+    seasons: getSeasonSummaries(seasonConfigs),
     me: {
       nickname: String(profile.nickname || myAccount && myAccount.nickname || '未设置昵称'),
       mmr: profile.mmr == null ? (myAccount ? (myAccount.mmr == null ? null : Number(myAccount.mmr)) : null) : Number(profile.mmr),
@@ -554,17 +626,37 @@ async function getSeasonPage(openid, event) {
       shownPlayers: boardWindow.shownPlayers,
       maxPlayers: LEADERBOARD_MAX_PLAYERS,
     },
-    canBackfill: await isSuperAdmin(openid),
-    records: ledger.map((item) => ({
+    ...(event.includeRecords === false ? {} : { records: ledger.map((item) => ({
       date: Number(item.eventAt || item.createdAt) || 0,
       title: String(item.tournamentName || '赛事结算'),
       detail: Number(item.teamCount) + ' 支队伍 · ' + String(item.rankLabel || ''),
       delta: displayPoints(item.deltaUnits),
-    })),
+    })) }),
     rule: {
       ruleVersion: config.ruleVersion || RULE_VERSION,
     },
   };
+}
+
+async function getSeasonRecords(openid, seasonIdValue) {
+  const requestedSeason = normalizeSeasonId(seasonIdValue);
+  if (seasonIdValue && !requestedSeason) throw new Error('赛季编号无效');
+  const seasonId = requestedSeason || defaultSeason(Date.now()).seasonId;
+  const configs = await getSeasonConfigMap();
+  const config = configs.get(seasonId);
+  if (!config || !config.enabled) throw new Error('该赛季积分功能尚未开放');
+  if (!openid) throw new Error('无法识别当前用户');
+  const result = await db.collection('seasonPointLedger')
+    .where({ seasonId, openid })
+    .orderBy('eventAt', 'desc')
+    .limit(20)
+    .get();
+  return (result.data || []).map((item) => ({
+    date: Number(item.eventAt || item.createdAt) || 0,
+    title: String(item.tournamentName || '赛事结算'),
+    detail: Number(item.teamCount) + ' 支队伍 · ' + String(item.rankLabel || ''),
+    delta: displayPoints(item.deltaUnits),
+  }));
 }
 
 async function getCardPoints(event) {
@@ -574,8 +666,8 @@ async function getCardPoints(event) {
   if (unique.some((openid) => openid.length > 128)) throw new Error('用户编号无效');
 
   const season = defaultSeason(Date.now());
-  const result = await db.collection('seasonConfigs').where({ seasonId: season.seasonId }).limit(1).get();
-  const config = result.data && result.data[0];
+  const configs = await getSeasonConfigMap();
+  const config = configs.get(season.seasonId);
   if (!config || !config.enabled || !unique.length) {
     return {
       seasonId: season.seasonId,
@@ -593,8 +685,8 @@ async function getCardPoints(event) {
     .get();
   const pointsByOpenid = new Map((accounts.data || []).map((account) => [String(account.openid), displayPoints(account.balanceUnits)]));
   const matchesByOpenid = new Map((accounts.data || []).map((account) => [String(account.openid), Number(account.settledMatches) || 0]));
-  // 冠亚季和榜单页用同一个 countHonorsFor(seasonId, openids) 统计口径，名片与榜单不会出现两套数字
-  const honorsByOpenid = await countHonorsFor(season.seasonId, unique);
+  // Cached honor totals and legacy-ledger backfill share the leaderboard's tally.
+  const honorsByOpenid = await getSeasonHonors(season.seasonId, unique, accounts.data || []);
   return {
     seasonId: season.seasonId,
     seasonLabel: config.displayName || season.label,
@@ -728,13 +820,13 @@ const actions = {
   async getFeatureConfig() {
     await ensureSchema();
     const season = defaultSeason(Date.now());
-    const result = await db.collection('seasonConfigs').where({ seasonId: season.seasonId }).limit(1).get();
-    const config = result.data && result.data[0];
+    const configs = await getSeasonConfigMap();
+    const config = configs.get(season.seasonId);
     return ok({
       enabled: !!(config && config.enabled),
       currentSeasonId: season.seasonId,
       supportedSeasons: SEASONS.map((item) => item.seasonId),
-      seasons: await getSeasonSummaries(),
+      seasons: getSeasonSummaries(configs),
     });
   },
 
@@ -743,8 +835,8 @@ const actions = {
     if (!openid) return fail('无法识别当前用户');
     await ensureSchema();
     const season = defaultSeason(Date.now());
-    const result = await db.collection('seasonConfigs').where({ seasonId: season.seasonId }).limit(1).get();
-    const config = result.data && result.data[0];
+    const configs = await getSeasonConfigMap();
+    const config = configs.get(season.seasonId);
     const enabled = !!(config && config.enabled);
     return ok({
       enabled,
@@ -759,6 +851,13 @@ const actions = {
     if (!openid) return fail('无法识别当前用户');
     await ensureSchema();
     return ok(await getSeasonPage(openid, event || {}));
+  },
+
+  async getSeasonRecords(event) {
+    const openid = openidFromContext();
+    if (!openid) return fail('无法识别当前用户');
+    await ensureSchema();
+    return ok({ records: await getSeasonRecords(openid, event && event.seasonId) });
   },
 
   async getCardPoints(event) {
@@ -813,4 +912,14 @@ exports.main = async (event) => {
   }
 };
 
-exports._internals = { initializeSchema, ensureSchema, resolveBracket, getSeasonPage, getCardPoints, settleTournamentInternal };
+exports._internals = {
+  initializeSchema,
+  ensureSchema,
+  resolveBracket,
+  getSeasonConfigMap,
+  getSeasonPage,
+  getSeasonRecords,
+  getSeasonHonors,
+  getCardPoints,
+  settleTournamentInternal,
+};

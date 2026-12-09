@@ -23,7 +23,7 @@ module.exports = {
     // 客户端传入"今天 0 点"的时间戳，避免云函数时区差异
     const todayStart = Number(event.todayStart) || 0;
     const todayFilter = todayStart ? { createdAt: _.gte(todayStart) } : {};
-    const todayActive = await getRecentTournamentSummaries(todayFilter, 30, openid, false);
+    const todayActive = await getRecentTournamentSummaries(todayFilter, 30, openid, false, cfg);
     const createStats = await getTodayCreateStats(openid, Date.now(), canCreate);
     return ok({
       user,

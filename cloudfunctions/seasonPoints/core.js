@@ -300,12 +300,20 @@ async function applyLedgerEntry(db, entry, accountId, maxAttempts) {
 
         const accountRef = transaction.collection('seasonAccounts').doc(accountId);
         const account = await readOptional(accountRef);
+        const hasCurrentHonors = !account || account.honorsVersion === 1;
         const now = Date.now();
         const nextAccount = {
           seasonId: entry.seasonId,
           openid: entry.openid,
           balanceUnits: (Number(account && account.balanceUnits) || 0) + entry.deltaUnits,
           settledMatches: (Number(account && account.settledMatches) || 0) + 1,
+          honorsVersion: hasCurrentHonors ? 1 : 0,
+          honorsChampions: (Number(account && account.honorsChampions) || 0) +
+            (hasCurrentHonors && Number(entry.rank) === 1 ? 1 : 0),
+          honorsRunnersUp: (Number(account && account.honorsRunnersUp) || 0) +
+            (hasCurrentHonors && Number(entry.rank) === 2 ? 1 : 0),
+          honorsThirds: (Number(account && account.honorsThirds) || 0) +
+            (hasCurrentHonors && Number(entry.rank) === 3 ? 1 : 0),
           nickname: entry.nickname || account && account.nickname || '',
           mmr: entry.mmr == null ? (account ? (account.mmr == null ? null : account.mmr) : null) : entry.mmr,
           lastSettledAt: now,

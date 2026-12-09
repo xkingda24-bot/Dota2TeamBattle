@@ -133,7 +133,9 @@
       <view class="panel-heading">积分流水</view>
       <view class="panel-caption">最近的赛事结算</view>
     </view>
-    <view wx:for="{{records}}" wx:key="date" class="record-row">
+    <view wx:if="{{recordsLoading}}" class="season-empty">正在读取积分流水…</view>
+    <view wx:elif="{{recordsError}}" class="season-empty" bindtap="retrySeasonRecords">{{recordsError}} · 点此重试</view>
+    <view wx:if="{{!recordsLoading && !recordsError}}" wx:for="{{records}}" wx:key="date" class="record-row">
       <view class="record-mark"></view>
       <view class="record-main">
         <view class="record-title">{{item.title}}</view>
@@ -141,8 +143,8 @@
       </view>
       <view class="record-delta {{item.negative ? 'record-delta-negative' : ''}}">{{item.delta}}</view>
     </view>
-    <view wx:if="{{records.length === 0}}" class="season-empty">暂无积分流水</view>
-    <view wx:else class="demo-footnote">每条记录关联已归档赛事和结算名次</view>
+    <view wx:if="{{!recordsLoading && !recordsError && records.length === 0}}" class="season-empty">暂无积分流水</view>
+    <view wx:if="{{!recordsLoading && !recordsError && records.length > 0}}" class="demo-footnote">每条记录关联已归档赛事和结算名次</view>
   </view>
 
   <view wx:else class="season-panel rules-panel">

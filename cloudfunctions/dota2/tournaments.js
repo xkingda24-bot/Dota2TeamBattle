@@ -242,10 +242,10 @@ async function hydrateLegacyRegistrationSummaries(tournaments) {
   return source.map((tournament) => byId[tournament._id] || tournament);
 }
 
-async function getRecentTournamentSummaries(filter, limit, openid, archived) {
+async function getRecentTournamentSummaries(filter, limit, openid, archived, adminConfig) {
   const summaries = [];
   let offset = 0;
-  const cfg = await getAdminsConfig();
+  const cfg = adminConfig || await getAdminsConfig();
   const superFlag = !!openid && openid === cfg.superAdmin;
   const adminList = Array.isArray(cfg.admins) ? cfg.admins : [];
   while (summaries.length < limit) {

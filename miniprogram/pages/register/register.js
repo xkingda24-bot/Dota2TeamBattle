@@ -119,7 +119,7 @@ Page({
     });
   },
 
-  refreshTournamentSnapshot(version) {
+  refreshTournamentSnapshot() {
     if (!this.id) return this.load(true);
     return api.call('tournamentRegistrationSnapshot', { id: this.id }).then((snapshot) => {
       const previous = this.data.t;
@@ -129,7 +129,7 @@ Page({
         return this.load(true);
       }
       this.applyRegistrationSnapshot(snapshot);
-      this._lastTournamentVersion = tournamentPolling.versionToken(version || snapshot);
+      this._lastTournamentVersion = tournamentPolling.versionToken(snapshot);
     });
   },
 

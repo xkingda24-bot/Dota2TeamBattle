@@ -9,6 +9,8 @@
  * 80 人、120 人的比赛也能在归档时一次跑完，不必再手动补算。
  */
 const api = require('./api');
+const { clearSeasonPointsCache } = require('./season-points-cache');
+const { clearSeasonHomeSummaryCache } = require('./season-home-summary-cache');
 
 const RETRY_DELAY = 350;
 const BATCH_SIZE = 6;
@@ -31,7 +33,11 @@ function settleUntilDone(tournamentId, options) {
     return api.callFunction('seasonPoints', 'settleTournament', { tournamentId: id })
       .then((result) => {
         const data = result || {};
-        if (data.done || data.alreadySettled) return data;
+        if (data.done || data.alreadySettled) {
+          clearSeasonPointsCache();
+          clearSeasonHomeSummaryCache();
+          return data;
+        }
         if (onProgress) onProgress(data);
         // 按实际参赛人数放大重试上限，避免大赛事被固定次数截断
         const total = Number(data.participantCount) || 0;

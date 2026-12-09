@@ -7,6 +7,7 @@ const pending = new Map();
 let queuedOpenids = new Set();
 let flushScheduled = false;
 let cacheSeasonId = '';
+let cacheGeneration = 0;
 
 function currentSeasonId() {
   const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
@@ -20,6 +21,7 @@ function cacheKey(seasonId, openid) {
 
 function flushQueue() {
   flushScheduled = false;
+  const generation = cacheGeneration;
   const seasonId = currentSeasonId();
   if (cacheSeasonId !== seasonId) {
     cache.clear();
@@ -37,20 +39,21 @@ function flushQueue() {
     api.callFunction('seasonPoints', 'getCardPoints', { openids: batch })
       .then((result) => {
         if (!result || !result.enabled || result.seasonId !== currentSeasonId() || !Array.isArray(result.points)) {
-          batch.forEach((openid) => settle(openid, null, seasonId));
+          batch.forEach((openid) => settle(openid, null, seasonId, generation));
           return;
         }
         batch.forEach((openid, index) => settle(openid, {
           points: result.points[index],
           matches: Array.isArray(result.matches) ? result.matches[index] : 0,
           honors: Array.isArray(result.honors) ? result.honors[index] : null,
-        }, seasonId));
+        }, seasonId, generation));
       })
-      .catch(() => batch.forEach((openid) => settle(openid, null, seasonId)));
+      .catch(() => batch.forEach((openid) => settle(openid, null, seasonId, generation)));
   });
 }
 
-function settle(openid, stats, seasonId) {
+function settle(openid, stats, seasonId, generation) {
+  if (generation !== cacheGeneration) return;
   const key = cacheKey(seasonId, openid);
   pending.delete(key);
   const cached = stats === null
@@ -105,7 +108,12 @@ function getSeasonPoints(openidValue) {
 }
 
 function clearSeasonPointsCache() {
+  cacheGeneration += 1;
   cache.clear();
+  queuedOpenids.clear();
+  pending.clear();
+  pendingResolvers.forEach((resolve) => resolve(null));
+  pendingResolvers.clear();
   cacheSeasonId = currentSeasonId();
 }
 

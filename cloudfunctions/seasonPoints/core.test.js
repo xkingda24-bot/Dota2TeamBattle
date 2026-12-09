@@ -276,14 +276,38 @@ async function main() {
   assert.deepStrictEqual(pick8ByRank, { 1: 130, 2: 85, 3: 60, 4: 45, 5: 20 });
 
   const db = createFakeDb();
-  const entry = {    entryId: 'ledger-1', seasonId: '2026Q4', openid: 'player-1', deltaUnits: 90,
+  const entry = {    entryId: 'ledger-1', seasonId: '2026Q4', openid: 'player-1', deltaUnits: 90, rank: 1,
     nickname: 'Player', mmr: 4000,
   };
   assert.deepStrictEqual(await applyLedgerEntry(db, entry, 'account-1'), { applied: true, duplicate: false });
   assert.deepStrictEqual(await applyLedgerEntry(db, entry, 'account-1'), { applied: false, duplicate: true });
   assert.strictEqual(db.state.seasonAccounts.get('account-1').balanceUnits, 90);
   assert.strictEqual(db.state.seasonAccounts.get('account-1').settledMatches, 1);
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').honorsVersion, 1);
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').honorsChampions, 1);
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').honorsRunnersUp, 0);
   assert.strictEqual(db.state.seasonPointLedger.size, 1);
+
+  await applyLedgerEntry(db, Object.assign({}, entry, { entryId: 'ledger-2', rank: 2 }), 'account-1');
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').honorsChampions, 1);
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').honorsRunnersUp, 1);
+  assert.strictEqual(db.state.seasonAccounts.get('account-1').settledMatches, 2);
+
+  db.state.seasonAccounts.set('legacy-account', {
+    seasonId: '2026Q4',
+    openid: 'legacy-player',
+    balanceUnits: 120,
+    settledMatches: 2,
+  });
+  await applyLedgerEntry(db, Object.assign({}, entry, {
+    entryId: 'ledger-legacy',
+    openid: 'legacy-player',
+    rank: 3,
+  }), 'legacy-account');
+  assert.strictEqual(db.state.seasonAccounts.get('legacy-account').honorsVersion, 0,
+    'old accounts must keep using their ledger totals until they are backfilled');
+  assert.strictEqual(db.state.seasonAccounts.get('legacy-account').honorsThirds, 0,
+    'a new result must not replace a legacy total with a partial honors count');
 
   // 分批结算区间：32 人、每批 6 条 → 6 次写完，最后一批越界自动收敛
   assert.deepStrictEqual(nextSettleRange(32, 0, 6), { start: 0, end: 6, done: false });

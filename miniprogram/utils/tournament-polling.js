@@ -3,7 +3,8 @@ const api = require('./api');
 const POLL_INTERVAL_MS = 45000;
 const POLL_JITTER_MS = 15000;
 const RETRY_DELAY_MS = 1500;
-const FULL_REFRESH_MS = 120000;
+const RESUME_DETAIL_REFRESH_MS = 2 * 60 * 1000;
+const IDLE_DETAIL_REFRESH_MS = 10 * 60 * 1000;
 
 function versionToken(value) {
   if (!value) return '';
@@ -39,16 +40,18 @@ function stop(page) {
   page._timer = null;
 }
 
-// Re-entering a page should perform only a small version read when the page
-// already has data. A full tournament response is needed only after a change
-// (or when the version check itself fails).
+// Profiles and admin roles can change without updating the tournament version.
+// Revalidate older details on return and use a longer interval while viewing.
 function refreshIfChanged(page) {
   if (!page || !page.id || !page.data || !page.data.t) return page && page.load ? page.load() : undefined;
+  if (page._lastFullSyncAt && Date.now() - page._lastFullSyncAt >= RESUME_DETAIL_REFRESH_MS) {
+    return page.load(true);
+  }
   return api.call('tournamentVersion', { id: page.id }).then((version) => {
     const token = versionToken(version);
     if (!token || token !== page._lastTournamentVersion) {
       return typeof page.refreshTournamentSnapshot === 'function'
-        ? page.refreshTournamentSnapshot(version)
+        ? page.refreshTournamentSnapshot()
         : page.load(true);
     }
     return undefined;
@@ -64,23 +67,13 @@ function poll(page, generation) {
   }
 
   page._pollInFlight = true;
-  const request = page.id
+  const request = page.id && Date.now() - (page._lastFullSyncAt || 0) < IDLE_DETAIL_REFRESH_MS
     ? api.call('tournamentVersion', { id: page.id }).then((version) => {
         if (!page._pollActive || page._pollGeneration !== generation) return;
-        // Cache the observed version before loading details so a transient
-        // refresh failure does not repeatedly process the same update.
-        const versionTokenValue = versionToken(version);
-        const changed = versionTokenValue !== page._lastTournamentVersion;
-        if (changed) {
-          const refresh = typeof page.refreshTournamentSnapshot === 'function'
-            ? page.refreshTournamentSnapshot(version)
+        if (versionToken(version) !== page._lastTournamentVersion) {
+          return typeof page.refreshTournamentSnapshot === 'function'
+            ? page.refreshTournamentSnapshot()
             : page.load(true);
-          return Promise.resolve(refresh).then(() => {
-            page._lastTournamentVersion = versionTokenValue;
-          });
-        }
-        if (Date.now() - (page._lastFullSyncAt || 0) >= FULL_REFRESH_MS) {
-          return page.load(true);
         }
       })
     : page.load(true);

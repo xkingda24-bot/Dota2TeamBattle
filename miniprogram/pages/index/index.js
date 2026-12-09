@@ -6,6 +6,7 @@ const { buildDotaLookupView } = require('../../utils/dota-lookup-view');
 const tournamentEntry = require('../../utils/tournament-entry');
 const { settleUntilDone } = require('../../utils/season-settle');
 const { selectTabBar } = require('../../utils/tab-bar');
+const { getSeasonHomeSummary } = require('../../utils/season-home-summary-cache');
 
 Page({
   data: {
@@ -79,8 +80,8 @@ Page({
     this.load();
   },
 
-  loadSeasonPointsFeature() {
-    return api.callFunction('seasonPoints', 'getHomeSummary', {})
+  loadSeasonPointsFeature(options) {
+    return getSeasonHomeSummary(options)
       .then((config) => {
         const seasonId = String(config && config.currentSeasonId || '');
         const match = seasonId.match(/^(\d{4})Q([1-4])$/);
@@ -109,7 +110,8 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.load().finally(() => wx.stopPullDownRefresh());
+    return Promise.all([this.load(), this.loadSeasonPointsFeature({ force: true })])
+      .finally(() => wx.stopPullDownRefresh());
   },
 
   load() {
