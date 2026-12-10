@@ -3,7 +3,6 @@
   "enablePullDownRefresh": true,
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
-    "coin-wallet": "/components/coin-wallet/index",
-    "player-card": "/components/player-card/index"
+    "coin-wallet": "/components/coin-wallet/index"
   }
 }

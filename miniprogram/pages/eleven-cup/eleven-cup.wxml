@@ -27,7 +27,7 @@
         <image class="coin-aegis-image" src="/images/dota2-aegis.png" mode="aspectFit" />
       </view>
       <view class="coin-pool-heading">
-        <text class="coin-pool-label">刀币池</text>
+        <text class="coin-pool-label">赞助奖金池</text>
         <view class="coin-pool-total">
           <text class="coin-pool-value">{{league ? (league.coinPoolCount || 0) : '—'}}</text>
           <text wx:if="{{league}}" class="coin-pool-unit">刀币</text>
@@ -59,68 +59,12 @@
     <text>{{loadError}}</text>
     <button class="league-link" size="mini" bindtap="loadLeague">重试</button>
   </view>
-  <view wx:elif="{{!league}}" class="card league-notice">正在加载报名信息…</view>
+  <view wx:elif="{{!league}}" class="card league-notice">正在加载赞助奖金池…</view>
 
-  <block wx:if="{{league}}">
-    <coin-wallet id="league-coin-wallet" league-id="{{leagueId}}" enabled="{{league.coinPaymentsConfigured}}" busy="{{!!saving}}" bind:walletchange="onWalletChange" bind:busychange="onWalletBusy">
-      <button slot="action" size="mini" class="league-link coin-contribution-button" disabled="{{(!pendingContribution && coinBalance === null) || !!saving || walletBusy}}" loading="{{saving === 'contribution'}}" bindtap="contributeCoins">{{pendingContribution ? '核对 ' + pendingContribution.quantity + ' 刀币' : '投入刀币'}}</button>
-      <view slot="status" class="coin-contribution-status">{{coinMessage || (pendingContribution ? '有一笔刀币投入待确认' : '投入刀币会计入联赛榜单。')}}</view>
-    </coin-wallet>
-
-    <view class="card">
-      <view class="card-title">报名名额</view>
-      <view class="divider"></view>
-      <view class="row">
-        <block wx:for="{{league.groups}}" wx:key="role">
-          <view wx:if="{{item.limit > 0}}" class="progress-item">
-            <view class="num">{{item.roster.length}}/{{item.limit}}</view>
-            <view class="sub">{{item.label}}</view>
-          </view>
-        </block>
-        <view class="spacer"></view>
-        <view class="tag tag-gray">{{league.registrationOpen ? '免费报名' : '报名已截止'}}</view>
-      </view>
-    </view>
-
-    <view class="card">
-      <view class="card-title">我的报名</view>
-      <view wx:if="{{league.myRole}}" class="row">
-        <view class="tag tag-green">已报名：{{league.myRole === 'player' ? '队员' : '替补'}}</view>
-        <view class="spacer"></view>
-        <button wx:if="{{league.registrationOpen}}" size="mini" class="btn-small btn-danger" disabled="{{loading || !!saving}}" loading="{{saving === 'cancel'}}" bindtap="confirmCancellation">取消报名</button>
-        <view wx:else class="tag tag-gray">报名已锁定</view>
-      </view>
-      <view wx:elif="{{!league.registrationOpen}}" class="sub">报名已截止</view>
-      <view wx:elif="{{!league.hasNickname}}">
-        <view class="sub">请先完善个人资料</view>
-        <view class="btn btn-plain" bindtap="goProfile">去完善</view>
-      </view>
-      <view wx:else>
-        <view class="divider"></view>
-        <view class="sub">选择报名身份</view>
-        <view wx:if="{{league.groups[0].roster.length < league.groups[0].limit || league.groups[1].roster.length < league.groups[1].limit}}" class="btn {{loading || saving ? 'btn-disabled' : ''}}" aria-disabled="{{loading || !!saving}}" bindtap="register" data-role="player">
-          {{saving === 'player' ? '提交中…' : league.groups[0].roster.length >= league.groups[0].limit ? '队员已满，报名后加入替补' : '报名队员'}}
-        </view>
-        <view wx:else class="btn btn-disabled">{{league.groups[1].limit ? '队员与替补名额已满' : '队员名额已满'}}</view>
-        <view wx:if="{{league.groups[1].roster.length < league.groups[1].limit}}" class="btn btn-plain {{loading || saving ? 'btn-disabled' : ''}}" aria-disabled="{{loading || !!saving}}" bindtap="register" data-role="waitlist">{{saving === 'waitlist' ? '提交中…' : '报名替补'}}</view>
-        <view wx:elif="{{league.groups[1].limit > 0}}" class="btn btn-plain btn-disabled">替补名额已满</view>
-      </view>
-      <view wx:if="{{registrationError}}" class="signup-error" role="alert">{{registrationError}}</view>
-    </view>
-
-    <view class="card">
-      <view class="row">
-        <block wx:for="{{league.groups}}" wx:key="role">
-          <view wx:if="{{item.limit > 0}}" class="tab {{index === rosterIndex ? 'tab-active' : ''}}" data-index="{{index}}" bindtap="selectRoster">{{item.label}}（{{item.roster.length}}）</view>
-        </block>
-      </view>
-      <view class="divider"></view>
-      <view wx:if="{{!league.groups[rosterIndex].roster.length}}" class="empty">还没有{{league.groups[rosterIndex].label}}报名</view>
-      <view wx:for="{{league.groups[rosterIndex].roster}}" wx:key="position" class="reg-row">
-        <player-card player="{{item.player || item}}" card-style="{{item.player.cardStyle}}" />
-      </view>
-    </view>
-  </block>
+  <coin-wallet wx:if="{{league}}" id="league-coin-wallet" league-id="{{leagueId}}" enabled="{{league.coinPaymentsConfigured}}" busy="{{contributing}}" bind:walletchange="onWalletChange" bind:busychange="onWalletBusy">
+    <button slot="action" size="mini" class="league-link coin-contribution-button" disabled="{{(!pendingContribution && coinBalance === null) || contributing || walletBusy}}" loading="{{contributing}}" bindtap="contributeCoins">{{pendingContribution ? '核对 ' + pendingContribution.quantity + ' 刀币' : '投入刀币'}}</button>
+    <view slot="status" class="coin-contribution-status">{{coinMessage || (pendingContribution ? '有一笔刀币投入待确认' : '投入刀币会计入联赛榜单。')}}</view>
+  </coin-wallet>
 </view>
 
 <view wx:if="{{rankingOpen}}" class="mask ranking-mask" catchtap="closeRanking">

@@ -16,10 +16,6 @@ const spent = new Map();
 let loseResponse = true;
 const appId = 'wx-test-app';
 const cloud = { getWXContext: () => ({ APPID: appId, OPENID: caller.getStore(), CLIENTIP: '192.0.2.1' }) };
-const memberProfiles = {
-  first: { nickname: '新昵称', mmr: 4200, roles: [2], signature: '测试签名', cardStyle: { background: 'forest' } },
-};
-
 const accounting = {
   async getSessionKey(code, openid) {
     assert.strictEqual(code, 'code-' + openid);
@@ -132,38 +128,26 @@ const db = {
 
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
-  if (parent && /actions[/\\](?:eleven-cup(?:-coins)?|bootstrap)\.js$/.test(parent.filename)) {
+  if (parent && /actions[/\\]eleven-cup(?:-coins)?\.js$/.test(parent.filename)) {
     if (request === '../db') return { cloud, db, _: { gt: (gt) => ({ gt }), exists: (exists) => ({ exists }) } };
     if (request === '../utils') return {
       getOpenId: () => caller.getStore(),
       ok: (data) => ({ success: true, data }),
       fail: (message) => ({ success: false, message }),
     };
-    if (request === '../users') return {
-      getUser: async (openid) => openid === 'no-profile' ? null : { nickname: '昵称 ' + openid, ...memberProfiles[openid] },
-      getUsersByOpenids: async (openids) => Object.fromEntries(openids.map((openid) => [openid, memberProfiles[openid]])),
-    };
-    if (request === '../permissions') return {
-      isAdmin: async (openid) => openid === 'admin',
-      isSuper: async (openid) => openid === 'admin',
-      getAdminsConfig: async () => ({ superAdmin: 'admin', admins: [] }),
-    };
+    if (request === '../users') return { getUser: async (openid) => ({ nickname: '昵称 ' + openid }) };
+    if (request === '../permissions') return { isAdmin: async (openid) => openid === 'admin' };
     if (request === '../content-security') return { checkUserText: async (_, openid, scene, name) => {
       assert.strictEqual(openid, 'admin');
       assert.strictEqual(scene, 3);
       return name === '违规名称' ? { ok: false, message: '内容包含违规信息' } : { ok: true };
     } };
-    if (request === '../blacklist') return {
-      getActiveBlacklistRecord: async (_, openid) => openid === 'banned' ? {} : null,
-      banNotice: () => '正在禁赛中',
-    };
     if (request === '../eleven-cup-coins') return { ...coinProvider, createCoinClient: () => accounting };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
 const actions = require('./actions/eleven-cup');
 const coins = require('./actions/eleven-cup-coins');
-const staff = require('./actions/bootstrap');
 Module._load = originalLoad;
 
 const view = (openid, leagueId) => caller.run(openid, () => actions.getElevenCup({ leagueId }));
@@ -197,73 +181,24 @@ async function verifySignatures() {
   await client.spend({ openid: 'supporter', orderId: 'test-order', quantity: 12 }, 'test-session');
 }
 
-async function verifyRegistration() {
-  const empty = (await view('reader')).data;
-  assert.strictEqual(empty.coinPoolCount, 0);
-  assert.strictEqual(empty.registrationOpen, true);
-  assert.deepStrictEqual(empty.groups.map(({ limit, roster }) => [limit, roster.length]), [[96, 0], [20, 0]]);
+async function verifyLeaguePool() {
+  const defaultLeague = { id: 'elevenCup', name: '十一杯联赛', coinPoolCount: 0 };
+  const expected = { ...defaultLeague, coinPaymentsConfigured: !!coinProvider.coinSettings() };
+  assert.deepStrictEqual((await view('reader')).data, expected);
   const initialList = (await caller.run('reader', () => actions.listLeagues())).data.leagues;
-  assert.deepStrictEqual(initialList, [{
-    id: 'elevenCup', name: '十一杯联赛', playerLimit: 96, waitlistLimit: 20, playerFilled: 0, waitlistFilled: 0,
-  }]);
-  assert.strictEqual((await register('', 'player')).success, false);
-  assert.strictEqual((await register('reader', 'captain')).success, false);
-  assert.strictEqual((await register('no-profile', 'player')).success, false);
-  assert.strictEqual((await register('banned', 'player')).success, false);
+  assert.deepStrictEqual(initialList, [defaultLeague]);
   assert.strictEqual(storedLeagues.elevenCup, undefined);
 
-  const firstSignups = await Promise.all([register('first', 'player'), register('second', 'waitlist')]);
-  assert(firstSignups.every(({ success }) => success), '没有刀币仍可报名');
-  assert.strictEqual(conflicts, 1);
-  assert.strictEqual((await register('first', 'waitlist')).success, false);
-  const publicView = (await view('first')).data;
-  assert.strictEqual(publicView.myRole, 'player');
-  assert.strictEqual(publicView.coinPoolCount, 0, '报名不进入代币池');
-  const [rosterEntry] = publicView.groups[0].roster;
-  assert.strictEqual(rosterEntry.position, 1);
-  assert.strictEqual(rosterEntry.nickname, '新昵称');
-  assert.strictEqual(rosterEntry.player.openid, 'first');
-  assert.strictEqual(rosterEntry.player.mmr, 4200);
-  assert.deepStrictEqual(rosterEntry.player.roles, [2]);
-  assert.strictEqual(rosterEntry.player.signature, '测试签名');
-  assert.strictEqual(rosterEntry.player.cardStyle.background, 'forest');
-  assert.strictEqual(publicView.groups[1].roster[0].player.nickname, '昵称 second');
-
-  memberProfiles.first = { ...memberProfiles.first, mmr: 4500, signature: '更新签名', cardStyle: { background: 'moon' } };
-  memberProfiles.second = { nickname: '新昵称', mmr: 3600, roles: [4, 5], signature: '替补签名' };
-  const refreshed = (await view('reader')).data;
-  const [player, waitlist] = refreshed.groups.map(({ roster }) => roster[0].player);
-  assert.deepStrictEqual([player.openid, player.mmr, player.signature, player.cardStyle.background], ['first', 4500, '更新签名', 'moon']);
-  assert.deepStrictEqual([waitlist.openid, waitlist.nickname, waitlist.mmr, waitlist.roles, waitlist.signature],
-    ['second', '新昵称', 3600, [4, 5], '替补签名']);
-  for (const card of [player, waitlist]) {
-    const mine = await caller.run(card.openid, () => staff.getStaff());
-    assert.deepStrictEqual(mine.data.playerCard, card, '自己的名片与联赛报名名片完全一致');
-  }
-
-  storedLeagues.elevenCup.registrations.push(
-    ...Array.from({ length: 94 }, (_, index) => ({ openid: 'p' + index, nickname: '队员', role: 'player' })),
-    ...Array.from({ length: 18 }, (_, index) => ({ openid: 'w' + index, nickname: '替补', role: 'waitlist' })),
-  );
-  const applicants = ['playerA', 'playerB', 'playerC'];
-  const attempts = await Promise.all(applicants.map((openid) => register(openid, 'player')));
-  const admitted = attempts.filter(({ success }) => success);
-  assert.deepStrictEqual(admitted.map(({ data }) => data.myRole).sort(), ['player', 'waitlist']);
-  assert.strictEqual(attempts.find(({ success }) => !success).message, '队员名额已满，替补也已满');
-  const substitute = applicants[attempts.findIndex(({ data }) => data?.auto)];
-  assert.strictEqual((await register(substitute, 'player')).data.myRole, 'waitlist', '重试自动加入替补不重复占位');
-  assert.strictEqual((await register('extra', 'waitlist')).message, '替补名额已满');
-  assert.strictEqual((await cancel('first')).data.groups[0].roster.length, 95);
-  assert.strictEqual((await register('replacement', 'player')).data.groups[0].roster.length, 96);
-
-  storedLeagues.elevenCup = {
-    _id: 'elevenCup', registrationOpen: false, ticketPoolCount: 100, prizePoolFen: 45050,
-    registrations: storedLeagues.elevenCup.registrations,
+  const legacy = {
+    _id: 'elevenCup', name: defaultLeague.name, playerLimit: 96, waitlistLimit: 20, registrationOpen: true,
+    ticketPoolCount: 100, prizePoolFen: 45050,
+    registrations: [{ openid: 'first', nickname: '旧报名', role: 'player' }],
   };
-  const legacy = (await view('reader')).data;
-  assert.strictEqual(legacy.coinPoolCount, 0, '历史票券不折算成刀币');
-  assert.strictEqual(legacy.prizePoolFen, 45050);
-  assert.strictEqual((await cancel('second')).message, '联赛报名已截止');
+  storedLeagues.elevenCup = clone(legacy);
+  assert.deepStrictEqual((await view('reader')).data, expected);
+  assert.strictEqual((await register('reader', 'player')).message, '联赛已关闭报名');
+  assert.strictEqual((await cancel('first')).message, '联赛已关闭报名');
+  assert.deepStrictEqual(storedLeagues.elevenCup, legacy);
 }
 
 async function verifyCoins() {
@@ -307,49 +242,40 @@ async function verifyCoins() {
 async function verifyCustomLeagues() {
   const create = (openid, params) => caller.run(openid, () => actions.createLeague(params));
   const list = (openid, offset = 0) => caller.run(openid, () => actions.listLeagues({ offset }));
-  const options = { name: '  春季联赛  ', playerLimit: 2, waitlistLimit: 0, requestId: 'create123' };
+  const options = { name: '  春季联赛  ', requestId: 'create123' };
   assert.strictEqual((await create('reader', { ...options, isAdmin: true })).message, '只有管理员可以创建联赛');
-  assert.strictEqual((await create('admin', { ...options, waitlistLimit: -1 })).success, false);
-  assert.strictEqual((await create('admin', { ...options, playerLimit: 0 })).success, false);
+  assert.strictEqual((await create('admin', { ...options, name: ' ' })).success, false);
+  assert.strictEqual((await create('admin', { ...options, name: '联'.repeat(141) })).success, false);
   assert.strictEqual((await create('admin', { ...options, name: '违规名称' })).success, false);
   assert.deepStrictEqual((await list('reader')).data, {
-    leagues: [{ id: 'elevenCup', name: '十一杯联赛', playerLimit: 96, waitlistLimit: 20, playerFilled: 96, waitlistFilled: 20 }],
+    leagues: [{ id: 'elevenCup', name: '十一杯联赛', coinPoolCount: 19 }],
     canCreate: false, nextOffset: null,
   });
   assert.strictEqual((await list('admin')).data.canCreate, true);
 
+  const conflictsBeforeCreate = conflicts;
   const [first, retry] = await Promise.all([create('admin', options), create('admin', options)]);
   assert.strictEqual(first.success, true);
   assert.deepStrictEqual(retry, first, '重复提交同一创建请求只生成一个联赛');
   const id = first.data.id;
-  const second = (await create('admin', { ...options, name: '夏季联赛', waitlistLimit: 1, requestId: 'create456' })).data.id;
+  assert(conflicts > conflictsBeforeCreate, '并发创建会重试事务冲突');
+  assert.deepStrictEqual(await create('admin', { ...options, playerLimit: 96, waitlistLimit: 20 }), first);
+  const second = (await create('admin', { name: '夏季联赛', playerLimit: 96, waitlistLimit: 20, requestId: 'create456' })).data.id;
   assert.notStrictEqual(second, id);
+  assert.deepStrictEqual(storedLeagues[second], {
+    _id: second, name: '夏季联赛', key: 'league', coinPoolCount: 0, createdAt: storedLeagues[second].createdAt,
+  });
   const publicList = (await list('reader')).data.leagues;
   assert.strictEqual(publicList.length, 3);
-  assert.deepStrictEqual(publicList.find((league) => league.id === id), {
-    id, name: '春季联赛', playerLimit: 2, waitlistLimit: 0, playerFilled: 0, waitlistFilled: 0,
-  });
+  assert.deepStrictEqual(publicList.find((league) => league.id === id), { id, name: '春季联赛', coinPoolCount: 0 });
 
   const firstLeague = (await view('reader', id)).data;
-  assert.strictEqual(firstLeague.name, '春季联赛');
-  assert.deepStrictEqual(firstLeague.groups.map(({ limit }) => limit), [2, 0]);
-  assert.strictEqual((await register('supporter', 'waitlist', id)).message, '替补名额已满');
-  assert.strictEqual((await register('banned', 'player', id)).message, '正在禁赛中');
-  assert.strictEqual((await register('supporter', 'player', id)).success, true);
-  assert.strictEqual((await register('supporter', 'waitlist', second)).success, true);
-  const attempts = await Promise.all([register('reader', 'player', id), register('other', 'player', id)]);
-  assert.strictEqual(attempts.filter(({ success }) => success).length, 1);
-  const progress = (await list('reader')).data.leagues;
-  assert.strictEqual(progress.find((league) => league.id === id).playerFilled, 2);
-  assert.strictEqual(progress.find((league) => league.id === second).waitlistFilled, 1);
-  assert.strictEqual((await cancel('supporter', second)).data.myRole, '');
-  assert.strictEqual((await list('reader')).data.leagues.find((league) => league.id === second).waitlistFilled, 0);
-  assert.strictEqual((await view('supporter', id)).data.myRole, 'player');
-  assert.strictEqual((await view('supporter')).data.groups[0].roster.length, 96);
+  assert.deepStrictEqual(firstLeague, { id, name: '春季联赛', coinPoolCount: 0, coinPaymentsConfigured: true });
+  assert.strictEqual((await register('supporter', 'waitlist', id)).message, '联赛已关闭报名');
+  assert.strictEqual((await cancel('supporter', id)).message, '联赛已关闭报名');
 
   const absent = 'league_' + 'f'.repeat(24);
   assert.strictEqual((await view('reader', absent)).success, false);
-  assert.strictEqual((await register('reader', 'player', 'admins')).success, false);
   const spendBefore = spendCalls;
   assert.strictEqual((await contribute('supporter', 3, 'unused123', absent)).message, '联赛不存在');
   assert.strictEqual(spendCalls, spendBefore, '联赛不存在时不能扣币');
@@ -366,6 +292,9 @@ async function verifyCustomLeagues() {
   assert.strictEqual((await view('supporter')).data.coinPoolCount, 19);
   assert.strictEqual((await view('supporter', id)).data.coinPoolCount, 5);
   assert.strictEqual((await view('supporter', second)).data.coinPoolCount, 2);
+  const updatedList = (await list('reader')).data.leagues;
+  assert.strictEqual(updatedList.find((league) => league.id === id).coinPoolCount, 5);
+  assert.strictEqual(updatedList.find((league) => league.id === second).coinPoolCount, 2);
   for (const [leagueId, expected] of [[undefined, [12, 7]], [id, [5]], [second, [2]]]) {
     const ranking = await coins.getElevenCupCoinRanking({ leagueId });
     assert.deepStrictEqual(ranking.data.map(({ contributedCoins }) => contributedCoins), expected);
@@ -395,7 +324,7 @@ async function verifyCustomLeagues() {
 
   for (let index = 0; index < 20; index++) {
     const leagueId = 'league_' + index.toString(16).padStart(24, '0');
-    storedLeagues[leagueId] = { _id: leagueId, key: 'league', name: '测试联赛', playerLimit: 1, waitlistLimit: 0, coinPoolCount: 0, createdAt: index };
+    storedLeagues[leagueId] = { _id: leagueId, key: 'league', name: '测试联赛', coinPoolCount: 0, createdAt: index };
   }
   const page1 = (await list('reader')).data;
   const page2 = (await list('reader', page1.nextOffset)).data;
@@ -428,14 +357,13 @@ async function verifyPopularLeague() {
 }
 
 async function verifyLeagueDeletion() {
-  const options = { name: '待删除联赛', playerLimit: 96, waitlistLimit: 20, requestId: 'delete123' };
+  const options = { name: '待删除联赛', requestId: 'delete123' };
   const create = () => caller.run('admin', () => actions.createLeague(options));
   const { id } = (await create()).data;
   const remove = (openid, leagueId) => caller.run(openid, () => actions.deleteLeague({ leagueId }));
   assert.strictEqual((await remove('reader', id)).message, '只有管理员可以删除联赛');
   assert.strictEqual((await remove('admin')).message, '联赛不存在');
   assert.strictEqual((await remove('admin', 'admins')).message, '联赛不存在');
-  assert.strictEqual((await register('reader', 'player', id)).success, true);
 
   balances.deletionTester = 25;
   loseResponse = true;
@@ -449,19 +377,15 @@ async function verifyLeagueDeletion() {
   assert.strictEqual((await contribute('deletionTester', 21, 'deletecoin123', id)).data.coinPoolCount, 21);
   assert.strictEqual((await findPopularLeague(db)).id, id);
 
-  const registrations = clone(storedLeagues[id].registrations);
   const coinRecords = clone(records);
   const spendBefore = spendCalls;
   const [removed, retry] = await Promise.all([remove('admin', id), remove('admin', id)]);
   assert.deepStrictEqual(removed, { success: true, data: { id } });
   assert.deepStrictEqual(retry, removed);
   assert.strictEqual(storedLeagues[id].deletedBy, 'admin');
-  assert.deepStrictEqual(storedLeagues[id].registrations, registrations);
   assert.deepStrictEqual(records, coinRecords);
   assert.strictEqual((await create()).message, '此创建请求对应的联赛已删除');
   assert.strictEqual((await view('reader', id)).message, '联赛已删除');
-  assert.strictEqual((await register('reader', 'player', id)).message, '联赛已删除');
-  assert.strictEqual((await cancel('reader', id)).message, '联赛已删除');
   assert.strictEqual((await coins.getElevenCupCoinRanking({ leagueId: id })).message, '联赛已删除');
   assert.strictEqual((await contribute('deletionTester', 1, 'deletecoin456', id)).message, '联赛已删除');
   assert.strictEqual(spendCalls, spendBefore);
@@ -471,49 +395,46 @@ async function verifyLeagueDeletion() {
 }
 
 async function verifyLeagueEditing() {
-  const options = { name: '周末联赛', playerLimit: 2, waitlistLimit: 1, requestId: 'editing123' };
+  const options = { name: '周末联赛', requestId: 'editing123' };
   const { id } = (await caller.run('admin', () => actions.createLeague(options))).data;
-  const edit = (openid, changes) => caller.run(openid, () => actions.updateLeague({ ...options, leagueId: id, ...changes }));
+  const edit = (openid, changes) => caller.run(openid, () => actions.updateLeague({ leagueId: id, ...changes }));
 
   assert.strictEqual((await edit('reader', { name: '未经授权' })).message, '只有管理员可以编辑联赛');
   assert.strictEqual((await edit('admin', { leagueId: undefined })).message, '联赛不存在');
   assert.strictEqual((await edit('admin', { name: '违规名称' })).message, '内容包含违规信息');
-  assert.strictEqual((await edit('admin', { playerLimit: 0 })).success, false);
-  assert.strictEqual((await edit('admin', { waitlistLimit: -1 })).success, false);
-  assert.strictEqual((await register('first', 'player', id)).success, true);
-  assert.strictEqual((await register('second', 'player', id)).success, true);
-  assert.strictEqual((await register('reader', 'waitlist', id)).success, true);
-  assert.strictEqual((await edit('admin', { playerLimit: 1 })).message, '队员数不能少于已报名的 2 人');
-  assert.strictEqual((await edit('admin', { waitlistLimit: 0 })).message, '替补数不能少于已报名的 1 人');
+  assert.strictEqual((await edit('admin', { name: ' ' })).success, false);
+
+  const registrations = [{ openid: 'first', nickname: '旧名单', role: 'player' }];
+  Object.assign(storedLeagues[id], { playerLimit: 1, waitlistLimit: 0, registrationOpen: true, registrations });
 
   balances.editor = 6;
   assert.strictEqual((await contribute('editor', 4, 'editorcoins123', id)).data.coinPoolCount, 4);
-  const registrations = clone(storedLeagues[id].registrations);
   const ledgers = clone(records);
-  const edited = await edit('admin', { name: '  周末邀请赛  ', playerLimit: 3 });
-  assert.deepStrictEqual(edited.data, {
-    id, name: '周末邀请赛', playerLimit: 3, waitlistLimit: 1, playerFilled: 2, waitlistFilled: 1,
-  });
+  const edited = await edit('admin', { name: '  周末邀请赛  ', playerLimit: 0 });
+  assert.deepStrictEqual(edited.data, { id, name: '周末邀请赛', coinPoolCount: 4 });
+  assert.strictEqual(storedLeagues[id].playerLimit, 1);
   assert.deepStrictEqual(storedLeagues[id].registrations, registrations);
   assert.deepStrictEqual(records, ledgers);
-  assert.strictEqual((await view('first', id)).data.coinPoolCount, 4);
+  assert.deepStrictEqual((await view('first', id)).data, { ...edited.data, coinPaymentsConfigured: true });
 
-  const concurrent = await Promise.all([edit('admin', { playerLimit: 2 }), register('newPlayer', 'player', id)]);
-  assert.strictEqual(concurrent.filter(({ success }) => success).length, 1, '名额变更与报名并发时不会超额');
+  const concurrent = await Promise.all([
+    edit('admin', { name: '周末邀请赛改名' }),
+    contribute('editor', 2, 'editorcoins456', id),
+  ]);
+  assert(concurrent.every(({ success }) => success));
+  assert.strictEqual(storedLeagues[id].name, '周末邀请赛改名');
+  assert.strictEqual(storedLeagues[id].coinPoolCount, 6);
   assert.strictEqual((await caller.run('admin', () => actions.deleteLeague({ leagueId: id }))).success, true);
   assert.strictEqual((await edit('admin', { name: '已下架联赛' })).message, '联赛已删除');
 
   const original = storedLeagues.elevenCup;
   delete storedLeagues.elevenCup;
-  const builtin = await edit('admin', { leagueId: 'elevenCup', name: '十一杯邀请赛', playerLimit: 64, waitlistLimit: 12 });
-  assert.deepStrictEqual(builtin.data, {
-    id: 'elevenCup', name: '十一杯邀请赛', playerLimit: 64, waitlistLimit: 12, playerFilled: 0, waitlistFilled: 0,
-  });
+  const builtin = await edit('admin', { leagueId: 'elevenCup', name: '十一杯邀请赛' });
+  assert.deepStrictEqual(builtin.data, { id: 'elevenCup', name: '十一杯邀请赛', coinPoolCount: 0 });
   assert.strictEqual((await view('first')).data.name, '十一杯邀请赛');
   storedLeagues.elevenCup = original;
-  assert.strictEqual((await edit('admin', { leagueId: 'elevenCup', name: '十一杯邀请赛', playerLimit: 100, waitlistLimit: 20 })).success, true);
+  assert.strictEqual((await edit('admin', { leagueId: 'elevenCup', name: '十一杯邀请赛' })).success, true);
   const builtinView = (await view('first')).data;
-  assert.strictEqual(builtinView.registrationOpen, false);
   assert.strictEqual(builtinView.coinPoolCount, 19);
   assert.strictEqual((await findPopularLeague(db)).name, '十一杯邀请赛');
 }
@@ -542,7 +463,6 @@ async function verifyBuiltinLeagueDeletion() {
   assert.deepStrictEqual(records, ledgers);
   assert.strictEqual(storedLeagues.elevenCup.coinPoolCount, 21);
   assert.strictEqual((await view('reader')).message, '联赛已删除');
-  assert.strictEqual((await register('reader', 'player')).message, '联赛已删除');
   assert.strictEqual((await coins.getElevenCupCoinRanking()).message, '联赛已删除');
   assert.strictEqual((await contribute('builtinSupporter', 1, 'builtincoin456')).message, '联赛已删除');
   assert.strictEqual(spendCalls, callsBefore);
@@ -561,14 +481,14 @@ async function verifyBuiltinLeagueDeletion() {
 
 (async () => {
   await verifySignatures();
-  await verifyRegistration();
+  await verifyLeaguePool();
   await verifyCoins();
   await verifyCustomLeagues();
   await verifyPopularLeague();
   await verifyLeagueDeletion();
   await verifyLeagueEditing();
   await verifyBuiltinLeagueDeletion();
-  console.log('联赛创建、编辑、删除、报名隔离、共享余额与独立刀币池测试通过');
+  console.log('联赛创建、改名、删除、旧报名关闭、共享余额与独立刀币池测试通过');
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

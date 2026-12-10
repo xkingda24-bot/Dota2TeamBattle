@@ -2,10 +2,7 @@ const LEAGUE_ID = 'elevenCup';
 const LEAGUE_KEY = 'league';
 const LEAGUE_ID_PATTERN = /^league_[a-f0-9]{24}$/;
 const COINS_COLLECTION = 'elevenCupCoins';
-const DEFAULT_LEAGUE = {
-  name: '十一杯联赛', playerLimit: 96, waitlistLimit: 20,
-  registrationOpen: true, coinPoolCount: 0, registrations: [],
-};
+const DEFAULT_LEAGUE = { name: '十一杯联赛', coinPoolCount: 0 };
 
 function readLeagueId({ leagueId }) {
   if (leagueId === undefined || leagueId === LEAGUE_ID) return LEAGUE_ID;

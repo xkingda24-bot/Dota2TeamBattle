@@ -10,11 +10,9 @@ Page({
   data: {
     leagueId: 'elevenCup',
     league: null,
-    rosterIndex: 0,
     loading: false,
     loadError: '',
-    saving: '',
-    registrationError: '',
+    contributing: false,
     coinBalance: null,
     coinMessage: '',
     walletBusy: false,
@@ -55,7 +53,7 @@ Page({
   },
 
   async loadLeague() {
-    if (this.data.loading || this.data.saving) return;
+    if (this.data.loading || this.data.contributing) return;
     this.setData({ loading: true, loadError: '' });
     try {
       this.setData({ league: await api.call('getElevenCup', { leagueId: this.data.leagueId }) });
@@ -76,52 +74,9 @@ Page({
     this.setData({ walletBusy: detail.busy });
   },
 
-  goProfile() {
-    wx.navigateTo({ url: '/pages/profile-edit/profile-edit' });
-  },
-
-  selectRoster(event) {
-    this.setData({ rosterIndex: Number(event.currentTarget.dataset.index) });
-  },
-
-  register(event) {
-    return this.saveRegistration(event.currentTarget.dataset.role);
-  },
-
-  confirmCancellation() {
-    wx.showModal({
-      title: '取消报名',
-      content: '确定要退出本次报名吗？名额将自动释放。',
-      confirmText: '确认取消',
-      success: ({ confirm }) => {
-        if (confirm) this.saveRegistration();
-      },
-    });
-  },
-
-  async saveRegistration(role) {
-    const { saving, loading, league, leagueId } = this.data;
-    if (saving || loading || !league || !league.registrationOpen) return;
-    this.setData({ saving: role || 'cancel', registrationError: '' });
-    try {
-      const updated = role
-        ? await api.call('registerElevenCup', { role, leagueId })
-        : await api.call('cancelElevenCupRegistration', { leagueId });
-      const rosterIndex = role ? (updated.myRole === 'waitlist' ? 1 : 0) : this.data.rosterIndex;
-      this.setData({ league: updated, rosterIndex });
-      const title = !role ? '已取消' : updated.auto ? '队员已满，已加入替补' : updated.myRole === 'waitlist' ? '替补报名成功' : '报名成功';
-      wx.showToast({ title, icon: 'success' });
-    } catch (error) {
-      this.setData({ registrationError: error.cloud ? '操作结果暂未确认，请刷新报名状态' : error.message });
-    } finally {
-      this.setData({ saving: '' });
-    }
-    if (this.data.registrationError) await this.loadLeague();
-  },
-
   async contributeCoins() {
-    const { league, leagueId, coinBalance, saving, walletBusy, pendingContribution } = this.data;
-    if (!league?.coinPaymentsConfigured || saving || walletBusy) return;
+    const { league, leagueId, coinBalance, contributing, walletBusy, pendingContribution } = this.data;
+    if (!league?.coinPaymentsConfigured || contributing || walletBusy) return;
     if (!pendingContribution) {
       if (coinBalance === null) return;
       if (coinBalance === 0) {
@@ -131,7 +86,7 @@ Page({
     }
 
     const quantity = pendingContribution ? pendingContribution.quantity : await readCoinQuantity('投入刀币支持联赛', '确认投入');
-    if (quantity === null || this.data.saving || this.data.walletBusy) return;
+    if (quantity === null || this.data.contributing || this.data.walletBusy) return;
     if (!pendingContribution) {
       const balance = this.data.coinBalance;
       if (balance === null) return;
@@ -147,7 +102,7 @@ Page({
     const pending = pendingContribution || {
       quantity, requestId: Date.now().toString(36) + Math.random().toString(36).slice(2),
     };
-    this.setData({ saving: 'contribution', coinMessage: '' });
+    this.setData({ contributing: true, coinMessage: '' });
     let reloadBalance = false;
     try {
       const code = await loginCode();
@@ -172,7 +127,7 @@ Page({
         this.setData({ pendingContribution: pending, coinMessage: '投入结果待确认，重试会核对同一笔投入' });
       }
     } finally {
-      this.setData({ saving: '' }, () => {
+      this.setData({ contributing: false }, () => {
         if (reloadBalance) this.selectComponent('#league-coin-wallet')?.refreshBalance();
       });
     }

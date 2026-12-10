@@ -4,25 +4,6 @@ const { selectTabBar } = require('../../utils/tab-bar');
 const SWIPE_DIRECTION_THRESHOLD = 8;
 const SWIPE_DISTANCE = 36;
 
-async function withRegistrationCounts(league) {
-  const { id, playerFilled, waitlistFilled, waitlistLimit } = league;
-  if (playerFilled != null && (waitlistFilled != null || waitlistLimit === 0)) return league;
-
-  // 兼容只返回名额的旧版联赛列表接口。
-  try {
-    const { groups } = await api.call('getElevenCup', { leagueId: id });
-    const player = groups.find((group) => group.role === 'player');
-    const waitlist = groups.find((group) => group.role === 'waitlist');
-    return {
-      ...league,
-      playerFilled: playerFilled ?? player?.roster?.length ?? null,
-      waitlistFilled: waitlistFilled ?? waitlist?.roster?.length ?? null,
-    };
-  } catch (_) {
-    return league;
-  }
-}
-
 Page({
   data: {
     leagues: [],
@@ -68,7 +49,7 @@ Page({
       const { leagues, canCreate, nextOffset } = await api.call('listLeagues', { offset });
       const previous = offset ? this.data.leagues : [];
       const existingIds = new Set(previous.map((league) => league.id));
-      const newLeagues = await Promise.all(leagues.filter((league) => !existingIds.has(league.id)).map(withRegistrationCounts));
+      const newLeagues = leagues.filter((league) => !existingIds.has(league.id));
       this.setData({
         leagues: previous.concat(newLeagues),
         nextOffset,
@@ -174,7 +155,7 @@ Page({
     this.setData({ deletingId: id, revealedLeagueId: '' });
     wx.showModal({
       title: '删除联赛',
-      content: `确定删除「${league.name}」？删除后将关闭报名和刀币投入，已投入的刀币仍计入历史记录。`,
+      content: `确定删除「${league.name}」？删除后将停止接收刀币，已有的投入记录会保留。`,
       confirmText: '确认删除',
       confirmColor: '#c9352d',
       success: ({ confirm }) => {
@@ -209,31 +190,19 @@ Page({
     const { canCreate, showForm, saving, editingLeague } = this.data;
     if (!canCreate || !showForm || saving) return;
     const name = String(value.name || '').trim();
-    const playerLimit = Number(value.playerLimit);
-    const waitlistLimit = Number(value.waitlistLimit);
     if (!name) {
       this.setData({ formError: '请填写联赛名称' });
       return;
     }
-    if (!/^[0-9]+$/.test(value.playerLimit) || !Number.isSafeInteger(playerLimit) || playerLimit < 1) {
-      this.setData({ formError: '队员数须为正整数' });
-      return;
-    }
-    if (!/^[0-9]+$/.test(value.waitlistLimit) || !Number.isSafeInteger(waitlistLimit)) {
-      this.setData({ formError: '请填写替补数，可填 0' });
-      return;
-    }
-
-    const settings = { name, playerLimit, waitlistLimit };
     this.setData({ saving: true, formError: '' });
     try {
       if (editingLeague) {
-        const updated = await api.call('updateLeague', { leagueId: editingLeague.id, ...settings });
+        const updated = await api.call('updateLeague', { leagueId: editingLeague.id, name });
         this.setData({ leagues: this.data.leagues.map((league) => league.id === updated.id ? updated : league) });
         this.setFormVisible(false);
         wx.showToast({ title: '已保存联赛', icon: 'success' });
       } else {
-        const { id } = await this.createLeague(settings);
+        const { id } = await this.createLeague(name);
         this.setFormVisible(false);
         wx.navigateTo({
           url: '/pages/eleven-cup/eleven-cup?id=' + encodeURIComponent(id),
@@ -249,12 +218,10 @@ Page({
     }
   },
 
-  async createLeague(settings) {
-    const { name, playerLimit, waitlistLimit } = settings;
-    const previous = this._creationRequest;
-    if (!previous || previous.name !== name || previous.playerLimit !== playerLimit || previous.waitlistLimit !== waitlistLimit) {
+  async createLeague(name) {
+    if (this._creationRequest?.name !== name) {
       const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2);
-      this._creationRequest = { ...settings, requestId };
+      this._creationRequest = { name, requestId };
     }
     const result = await api.call('createLeague', this._creationRequest);
     this._creationRequest = null;

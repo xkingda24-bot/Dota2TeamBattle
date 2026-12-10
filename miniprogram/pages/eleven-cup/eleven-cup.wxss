@@ -1,5 +1,3 @@
-@import "../../styles/registration.wxss";
-
 .league-page {
   min-height: calc(100vh - 90rpx);
   box-sizing: border-box;
@@ -135,8 +133,6 @@
 .league-link { flex: none; margin: 0; color: #f2cd8b; background: #232c3a; font-size: 23rpx; }
 .league-link.coin-contribution-button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .league-link::after, .coin-ranking-button::after, .ranking-close::after, .ranking-page-button::after { border: 0; }
-.signup-error { margin-top: 14rpx; color: #ffc1ad; font-size: 24rpx; line-height: 1.45; }
-
 .ranking-mask { background: rgba(8, 6, 10, .82); }
 .ranking-panel {
   display: flex;

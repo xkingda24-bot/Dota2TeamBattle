@@ -36,18 +36,11 @@
     >
       <view class="league-list-header">
         <view class="league-list-emblem" aria-hidden="true"><view class="league-list-flag" /></view>
-        <view class="league-list-name">{{item.name}}</view>
+        <view class="league-list-details">
+          <view class="league-list-name">{{item.name}}</view>
+          <view wx:if="{{item.coinPoolCount != null}}" class="league-list-pool">赞助奖金池 <text class="league-list-coins">{{item.coinPoolCount}} 刀币</text></view>
+        </view>
         <view class="league-list-chevron" aria-hidden="true" />
-      </view>
-      <view class="progress-grid league-list-progress">
-        <view class="progress-block">
-          <view class="progress-label"><text>队员</text><text class="progress-value">{{item.playerFilled == null ? '—' : item.playerFilled}}<text class="progress-total"> / {{item.playerLimit}}</text></text></view>
-          <view class="progress-track"><view class="progress-fill player-fill" style="width: {{item.playerLimit > 0 ? (item.playerFilled || 0) / item.playerLimit * 100 : 0}}%;"></view></view>
-        </view>
-        <view wx:if="{{item.waitlistLimit > 0}}" class="progress-block">
-          <view class="progress-label"><text>替补</text><text class="progress-value">{{item.waitlistFilled == null ? '—' : item.waitlistFilled}}<text class="progress-total"> / {{item.waitlistLimit}}</text></text></view>
-          <view class="progress-track"><view class="progress-fill substitute-fill" style="width: {{(item.waitlistFilled || 0) / item.waitlistLimit * 100}}%;"></view></view>
-        </view>
       </view>
     </view>
   </view>
@@ -60,16 +53,6 @@
     <view class="league-field">
       <view class="league-label">联赛名称</view>
       <input class="input" name="name" value="{{editingLeague ? editingLeague.name : ''}}" maxlength="140" placeholder="输入联赛名称" placeholder-class="ph" disabled="{{saving}}" />
-    </view>
-    <view class="league-limits">
-      <view class="league-field">
-        <view class="league-label">队员数</view>
-        <input class="input" name="playerLimit" value="{{editingLeague ? '' + editingLeague.playerLimit : ''}}" type="number" maxlength="16" placeholder="输入人数" placeholder-class="ph" disabled="{{saving}}" />
-      </view>
-      <view class="league-field">
-        <view class="league-label">替补数</view>
-        <input class="input" name="waitlistLimit" value="{{editingLeague ? '' + editingLeague.waitlistLimit : ''}}" type="number" maxlength="16" placeholder="可填 0" placeholder-class="ph" disabled="{{saving}}" />
-      </view>
     </view>
     <view wx:if="{{formError}}" class="league-form-error" role="alert">{{formError}}</view>
     <view class="league-form-actions">
