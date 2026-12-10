@@ -250,18 +250,16 @@ module.exports = {
     if (!(await canDeleteTournament(tournament, openid))) {
       return fail('只有比赛创建者或最高管理员可以结束并归档比赛');
     }
-    const t = tournament;
-    if (t.archivedAt) return fail('比赛已归档');
-    if (!t.champion) return fail('比赛还未结束（未产生冠军），不能归档');
-    // 单败排位赛 / 8 队挑选赛：名次赛（含三四名决赛）没打完就归档，结算时会因名次不完整被拒绝，这里提前拦住
-    if ((normalizeBracketType(t.bracketType) === 'singleRank' || normalizeBracketType(t.bracketType) === 'pick8') &&
-      (t.matches || []).some((m) => m.status !== 'done')) {
-      return fail('还有名次赛没有打完，不能归档');
-    }
-    await updateTournamentDoc(t._id, {
-      data: { status: 'finished', archivedAt: Date.now() },
+    const archived = await mutateTournament(db, tournament._id, (t) => {
+      if (t.archivedAt) return { error: '比赛已归档' };
+      if (!t.champion) return { error: '比赛还未结束（未产生冠军），不能归档' };
+      const format = normalizeBracketType(t.bracketType);
+      if ((format === 'singleRank' || format === 'pick8') && (t.matches || []).some((m) => m.status !== 'done')) {
+        return { error: '还有名次赛未处理，不能归档' };
+      }
+      return { data: { status: 'finished', archivedAt: Date.now() } };
     });
-    return ok(true);
+    return archived.error ? fail(archived.error) : ok(true);
   },
 
   /* 固定的内置队标列表：只读，不再由超管维护。 */

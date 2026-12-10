@@ -1,7 +1,7 @@
 /**
  * 对战阶段动作：生成对阵 / 赛制 / 比分 / 修正 / 回退 / 名次。从原 index.js 拆出（纯搬移）。
  */
-const { _ } = require('../db');
+const { db, _ } = require('../db');
 const { ok, fail, updateTournamentDoc } = require('../utils');
 const { BO_LIST, BRACKET_TYPES } = require('../constants');
 const {
@@ -11,6 +11,7 @@ const {
 } = require('../tournaments');
 const { calculateStandings } = require('../standings');
 const { syncCaptainDraftFromTeams } = require('../roster-operations');
+const { mutateTournament } = require('../tournament-transaction');
 const {
   buildBracket,
   buildSingleElimination,
@@ -18,6 +19,28 @@ const {
   buildPick8Bracket,
   resolveSeeding,
 } = require('../bracket');
+
+function playedMatchResult(match, resolved, event) {
+  const winner = event.winner;
+  if (winner !== resolved.teamAInfo.openid && winner !== resolved.teamBInfo.openid) {
+    return { error: '胜方必须是本场比赛的两支队伍之一' };
+  }
+  const winnerIsA = winner === resolved.teamAInfo.openid;
+  if (match.bo === 'BO1') return { winner, scoreA: winnerIsA ? 1 : 0, scoreB: winnerIsA ? 0 : 1 };
+
+  const winScore = match.bo === 'BO3' ? 2 : 3;
+  const scoreA = event.scoreA == null ? null : Number(event.scoreA);
+  const scoreB = event.scoreB == null ? null : Number(event.scoreB);
+  if (scoreA == null || scoreB == null) {
+    return { winner, scoreA: winnerIsA ? winScore : 0, scoreB: winnerIsA ? 0 : winScore };
+  }
+  if (scoreA < 0 || scoreB < 0 || scoreA > winScore || scoreB > winScore) {
+    return { error: '比分不合法（BO' + (match.bo === 'BO3' ? '3' : '5') + ' 单方最高 ' + winScore + '）' };
+  }
+  if (scoreA === scoreB) return { error: '比分不能打平' };
+  if ((scoreA > scoreB) !== winnerIsA) return { error: '比分与胜方不一致' };
+  return { winner, scoreA, scoreB };
+}
 
 module.exports = {
   /* 生成对阵、进入对战阶段（比赛创建者或管理员；赛制在生成时一次选定，之后不可切换） */
@@ -93,144 +116,109 @@ module.exports = {
   async setMatchBo(event) {
     const managed = await requireTournamentManager(event, false);
     if (managed.error) return fail(managed.error);
-    const t = managed.tournament;
-    if (t.status !== 'battle') return fail('当前不在对战阶段');
     const bo = BO_LIST.indexOf(event.bo) >= 0 ? event.bo : null;
-    if (!bo) return fail('赛制只能是 BO1 / BO3 / BO5');
-    const idx = (t.matches || []).findIndex((m) => m.id === Number(event.matchId));
-    if (idx < 0) return fail('比赛不存在');
-    if (t.matches[idx].status === 'done') return fail('比赛已结束，不能修改赛制');
-    const matches = (t.matches || []).slice();
-    matches[idx] = Object.assign({}, matches[idx], { bo });
-    await updateTournamentDoc(t._id, { data: { matches } });
-    return ok(true);
+    const result = await mutateTournament(db, managed.tournament._id, (t) => {
+      if (t.status !== 'battle') return { error: '当前不在对战阶段' };
+      if (!bo) return { error: '赛制只能是 BO1 / BO3 / BO5' };
+      const matches = (t.matches || []).slice();
+      const idx = matches.findIndex((m) => m.id === Number(event.matchId));
+      if (idx < 0) return { error: '比赛不存在' };
+      if (matches[idx].status === 'done') return { error: '比赛已结束，不能修改赛制' };
+      matches[idx] = { ...matches[idx], bo };
+      return { data: { matches } };
+    });
+    return result.error ? fail(result.error) : ok(true);
   },
 
   /* 记录比赛结果（比赛创建者或最高管理员） */
   async setMatchResult(event) {
     const managed = await requireTournamentManager(event, false);
     if (managed.error) return fail(managed.error);
-    const t = managed.tournament;
-    if (t.status !== 'battle') return fail('当前不在对战阶段');
     const matchId = Number(event.matchId);
-    const idx = (t.matches || []).findIndex((m) => m.id === matchId);
-    if (idx < 0) return fail('比赛不存在');
-    const m = t.matches[idx];
-    if (m.status === 'done') return fail('该场已有结果，请先修正再重记');
-
-    // 解析本场实际对阵
-    const resolved = resolveBracket(t);
-    const rm = resolved[idx];
-    if (!rm.teamAInfo || !rm.teamBInfo) return fail('本场对阵尚未完整（有待定队伍）');
-    const winner = event.winner;
-    if (winner !== rm.teamAInfo.openid && winner !== rm.teamBInfo.openid) {
-      return fail('胜方必须是本场比赛的两支队伍之一');
-    }
-    const winnerIsA = winner === rm.teamAInfo.openid;
-    let scoreA = event.scoreA == null ? null : Number(event.scoreA);
-    let scoreB = event.scoreB == null ? null : Number(event.scoreB);
-    if (m.bo === 'BO1') {
-      scoreA = winnerIsA ? 1 : 0;
-      scoreB = winnerIsA ? 0 : 1;
-    } else {
-      const winScore = m.bo === 'BO3' ? 2 : 3;
-      if (scoreA == null || scoreB == null) {
-        scoreA = winnerIsA ? winScore : 0;
-        scoreB = winnerIsA ? 0 : winScore;
-      } else {
-        if (scoreA < 0 || scoreB < 0 || scoreA > winScore || scoreB > winScore) {
-          return fail('比分不合法（BO' + (m.bo === 'BO3' ? '3' : '5') + ' 单方最高 ' + winScore + '）');
-        }
-        if (scoreA === scoreB) return fail('比分不能打平');
-        if ((scoreA > scoreB) !== winnerIsA) return fail('比分与胜方不一致');
+    const unplayed = event.resultType === 'unplayed';
+    const saved = await mutateTournament(db, managed.tournament._id, (t) => {
+      if (t.archivedAt || t.status !== 'battle') return { error: '当前不在对战阶段' };
+      const matches = (t.matches || []).slice();
+      const idx = matches.findIndex((m) => m.id === matchId);
+      if (idx < 0) return { error: '比赛不存在' };
+      const match = matches[idx];
+      if (match.status === 'done') return { error: '该场已有结果，请先修正再重记' };
+      if (unplayed && (t.bracketType !== 'pick8' || match.stage !== 'P34' || !match.isPlacementMatch)) {
+        return { error: '只有 CBF 三四名决赛可记录为未打' };
       }
-    }
+      const resolved = resolveBracket(t)[idx];
+      if (!resolved.teamAInfo || !resolved.teamBInfo) return { error: '本场对阵尚未完整（有待定队伍）' };
+      const result = unplayed
+        ? { resultType: 'unplayed', winner: null, scoreA: null, scoreB: null }
+        : playedMatchResult(match, resolved, event);
+      if (result.error) return result;
+      matches[idx] = { ...match, ...result, status: 'done' };
+      if (!unplayed) delete matches[idx].resultType;
 
-    const matches = (t.matches || []).slice();
-    const idx2 = matches.findIndex((x) => x.id === matchId);
-    matches[idx2] = Object.assign({}, matches[idx2], { status: 'done', winner, scoreA, scoreB });
-
-    const winTeam = winnerIsA ? rm.teamAInfo : rm.teamBInfo;
-
-    let champion = null;
-    let status = t.status;
-    if (m.isChampionMatch) champion = winTeam;
-    // 全部比赛打完才算结束：单败排位赛的总决赛之后还有名次赛
-    if ((champion || t.champion) && matches.every((x) => x.status === 'done')) status = 'finished';
-
-    // 用 _.set 整体替换 champion 字段：TCB 的 update 会把嵌套对象展开成点路径（champion.name）
-    // 而库里 champion 字段可能是 null（此前非冠军赛写入过 null），点路径更新会报
-    // "Cannot create field 'name' in element {champion: null}"
-    await updateTournamentDoc(t._id, {
-      data: {
-        matches,
-        // 记录名次赛时不覆盖已经产生的冠军
-        champion: _.set(champion || t.champion || null),
-        status,
-        // 决赛打完标记已结束，但**不自动归档**：由创建者或最高管理员手动归档
-        archivedAt: t.archivedAt || null,
-      },
+      const champion = match.isChampionMatch
+        ? (result.winner === resolved.teamAInfo.openid ? resolved.teamAInfo : resolved.teamBInfo)
+        : t.champion || null;
+      const finished = !!champion && matches.every((item) => item.status === 'done');
+      return {
+        data: {
+          matches,
+          // 整体替换以兼容 champion 为 null 的文档。归档由管理员另行确认。
+          champion: _.set(champion),
+          status: finished ? 'finished' : t.status,
+          archivedAt: t.archivedAt || null,
+        },
+        result: { champion: match.isChampionMatch ? champion.name : null, finished },
+      };
     });
-    return ok({ champion: champion ? champion.name : null, finished: status === 'finished' });
+    return saved.error ? fail(saved.error) : ok(saved.result);
   },
 
   /* 修正比赛结果（比赛创建者或最高管理员） */
   async resetMatchResult(event) {
     const managed = await requireTournamentManager(event, false);
     if (managed.error) return fail(managed.error);
-    const t = managed.tournament;
     const matchId = Number(event.matchId);
-    const idx = (t.matches || []).findIndex((m) => m.id === matchId);
-    if (idx < 0) return fail('比赛不存在');
-    const m = t.matches[idx];
-    if (m.status !== 'done') return fail('该场比赛还没有结果');
+    const saved = await mutateTournament(db, managed.tournament._id, (t) => {
+      if (t.archivedAt) return { error: '已归档比赛不能修正赛果' };
+      const matches = (t.matches || []).map((m) => ({ ...m }));
+      const byId = new Map(matches.map((m) => [m.id, m]));
+      const match = byId.get(matchId);
+      if (!match) return { error: '比赛不存在' };
+      if (match.status !== 'done') return { error: '该场比赛还没有结果' };
 
-    const matches = (t.matches || []).map((x) => Object.assign({}, x));
-    const resetIds = new Set();
-    const queue = [matchId];
-    while (queue.length) {
-      const id = queue.shift();
-      if (resetIds.has(id)) continue;
-      resetIds.add(id);
-      const cur = matches.find((x) => x.id === id);
-      if (cur && cur.status === 'done') {
-        if (cur.next) queue.push(cur.next.matchId);
-        if (cur.loserNext) queue.push(cur.loserNext.matchId);
+      const resetIds = new Set();
+      const queue = [matchId];
+      while (queue.length) {
+        const id = queue.shift();
+        if (resetIds.has(id)) continue;
+        resetIds.add(id);
+        const current = byId.get(id);
+        if (current?.status === 'done') {
+          if (current.next) queue.push(current.next.matchId);
+          if (current.loserNext) queue.push(current.loserNext.matchId);
+        }
       }
-    }
-    for (const id of resetIds) {
-      const i = matches.findIndex((x) => x.id === id);
-      if (i >= 0) {
-        matches[i] = Object.assign({}, matches[i], {
-          status: 'pending',
-          winner: null,
-          scoreA: null,
-          scoreB: null,
-        });
+      for (const id of resetIds) {
+        const current = byId.get(id);
+        if (!current) continue;
+        Object.assign(current, { status: 'pending', winner: null, scoreA: null, scoreB: null });
+        delete current.resultType;
       }
-    }
-    const champion = t.champion;
-    let status = t.status;
-    const championReset = Array.from(resetIds).some((id) => (matches.find((x) => x.id === id) || {}).isChampionMatch);
-    if (normalizeBracketType(t.bracketType) === 'singleRank' || normalizeBracketType(t.bracketType) === 'pick8') {
-      // 单败排位赛 / 8 队挑选赛：修正任意一场（含名次赛、三四名决赛）都要回到对战阶段，
-      // 等全部比赛重打完再结束；冠军只有修正总决赛时才需要清空。
-      if (resetIds.size) status = 'battle';
-    } else if (champion && championReset) {
-      status = 'battle';
-    }
-    await updateTournamentDoc(t._id, {
-      data: {
-        matches,
-        // 只有修正总决赛才清空冠军；单败排位赛修正名次赛时冠军仍然有效
-        champion: _.set(championReset ? null : (champion || null)),
-        status,
-        // 名次是依据整套赛果计算的；任意一场重置后都必须丢弃旧的人工排序。
-        standingsOrder: [],
-        archivedAt: status === 'battle' ? null : t.archivedAt || null,
-      },
+      const championReset = matches.some((m) => m.isChampionMatch && resetIds.has(m.id));
+      const format = normalizeBracketType(t.bracketType);
+      const status = format === 'singleRank' || format === 'pick8' || (t.champion && championReset)
+        ? 'battle' : t.status;
+      return {
+        data: {
+          matches,
+          champion: _.set(championReset ? null : t.champion || null),
+          status,
+          standingsOrder: [],
+          archivedAt: null,
+        },
+      };
     });
-    return ok(true);
+    return saved.error ? fail(saved.error) : ok(true);
   },
 
   /* 比赛创建者或管理员退回比赛阶段；只清除当前阶段之后的数据。 */

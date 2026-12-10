@@ -80,9 +80,13 @@ function makeSingleRankTournament(teamCount) {
   return { tournament, standings, resolvedMatches: matches };
 }
 
-function makePick8Tournament() {
+function makePick8Tournament(unplayed = false) {
   const source = Array.from({ length: 8 }, (_, index) => ({ openid: 'T' + index, name: 'Team ' + index }));
   const matches = resolveMatches(buildPick8Bracket(source));
+  if (unplayed) {
+    const thirdPlace = matches.find((match) => match.stage === 'P34');
+    Object.assign(thirdPlace, { resultType: 'unplayed', winner: null, scoreA: null, scoreB: null });
+  }
   const teams = source.map((team, index) => ({
     captain: { openid: 'captain-' + index, nickname: team.name + ' captain', mmr: 5000 + index },
     players: [{ openid: 'player-' + index, nickname: team.name + ' player', mmr: 4000 + index }],
@@ -273,6 +277,16 @@ async function main() {
   const pick8ByRank = {};
   pick8Plan.entries.forEach((item) => { pick8ByRank[item.rank] = item.deltaUnits; });
   assert.deepStrictEqual(pick8ByRank, { 1: 130, 2: 85, 3: 60, 4: 45, 5: 20 });
+
+  const unplayedPick8 = makePick8Tournament(true);
+  assert(unplayedPick8.standings.complete, '记录未打后可以结算完整名次');
+  assert.deepStrictEqual(unplayedPick8.standings.items.map(({ rank }) => rank), [1, 2, 3, 3, 5, 5, 5, 5]);
+  const unplayedPlan = buildSettlementPlan(unplayedPick8.tournament, unplayedPick8.standings, { now: 100 });
+  const unplayedThirds = unplayedPlan.entries.filter(({ rank }) => rank === 3);
+  assert.strictEqual(unplayedThirds.length, 4);
+  assert(unplayedThirds.every(({ deltaUnits }) => deltaUnits === 50));
+  assert.strictEqual(unplayedPlan.expectedNetUnits, 790, '每队 2 名队员，分值表合计 395');
+  assert.notStrictEqual(unplayedPlan.fingerprint, pick8Plan.fingerprint);
 
   const db = createFakeDb();
   const entry = {    entryId: 'ledger-1', seasonId: '2026Q4', openid: 'player-1', deltaUnits: 90, rank: 1,

@@ -145,7 +145,7 @@
         <view class="row">
           <view class="match-label">{{pm.label}}</view>
           <view class="spacer"></view>
-          <view class="tag {{pm.status === 'done' ? 'tag-green' : 'tag-blue'}}">{{pm.status === 'done' ? '已结束' : '待打'}}</view>
+          <view class="tag {{pm.unplayed ? 'tag-gray' : pm.status === 'done' ? 'tag-green' : 'tag-blue'}}">{{pm.unplayed ? '未打' : pm.status === 'done' ? '已结束' : '待打'}}</view>
         </view>
         <view class="sub" wx:if="{{pm.placementNote}}">{{pm.placementNote}}</view>
         <view class="vs-row">
@@ -154,8 +154,8 @@
             <view class="team-info-btn" wx:if="{{pm.membersA}}" bindtap="toggleTeam" data-id="{{pm.id}}" data-side="A">队员信息 {{pm.expandedA ? '收起' : '展开'}}</view>
           </view>
           <view class="vs-center">
-            <view class="score" wx:if="{{pm.status === 'done'}}">{{pm.scoreA}} : {{pm.scoreB}}</view>
-            <view class="vs-text" wx:else>VS</view>
+            <view class="score" wx:if="{{pm.status === 'done' && !pm.unplayed}}">{{pm.scoreA}} : {{pm.scoreB}}</view>
+            <view class="vs-text" wx:elif="{{!pm.unplayed}}">VS</view>
           </view>
           <view class="team-col">
             <view class="team team-clickable {{pm.status === 'done' && pm.winner === pm.teamBInfo.openid ? 'team-win' : ''}}" data-mid="{{pm.id}}" data-side="B" bindtap="showMembers"><text wx:if="{{pm.teamBInfo.teamIconEmoji}}" class="team-logo-mark match-team-logo">{{pm.teamBInfo.teamIconEmoji}}</text><text>{{pm.displayB}}</text></view>
@@ -168,17 +168,18 @@
         <view class="team-members" wx:if="{{pm.expandedB && pm.membersB}}">
           <player-card wx:for="{{pm.membersB}}" wx:key="openid" player="{{item}}" card-style="{{item.cardStyle}}" />
         </view>
-        <view class="row admin-row" wx:if="{{pm.showAdmin && pm.status !== 'done'}}">
+        <view class="row admin-row placement-result-actions" wx:if="{{pm.showAdmin && pm.status !== 'done'}}">
           <picker mode="selector" range="{{pm.boRange}}" value="{{pm.boIndex}}" bindchange="onBoChange" data-id="{{pm.id}}">
             <view class="picker-sm">赛制设置：{{pm.bo}}</view>
           </picker>
           <view class="spacer"></view>
+          <view wx:if="{{pm.canRecordUnplayed}}" class="btn-small btn-plain" data-id="{{pm.id}}" bindtap="recordUnplayed">记录为未打</view>
           <view class="btn-small" data-id="{{pm.id}}" bindtap="recordResult">记录胜负</view>
         </view>
         <view class="row admin-row" wx:if="{{pm.showAdmin && pm.status === 'done'}}">
-          <view class="sub">已结束</view>
+          <view wx:if="{{!pm.unplayed}}" class="sub">已结束</view>
           <view class="spacer"></view>
-          <view class="btn-small btn-danger" data-id="{{pm.id}}" bindtap="resetResult">修正结果</view>
+          <view class="btn-small btn-danger" data-id="{{pm.id}}" data-unplayed="{{pm.unplayed}}" bindtap="resetResult">{{pm.unplayed ? '撤销未打' : '修正结果'}}</view>
         </view>
       </view>
     </block>

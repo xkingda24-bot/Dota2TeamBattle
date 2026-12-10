@@ -188,6 +188,11 @@ function calculateStandings(tournament, resolvedMatches, decoratedTeams) {
     matches.forEach((match) => {
       if (!match || !match.isPlacementMatch || !match.placement) return;
       if (match.status !== 'done') return;
+      if (format === 'pick8' && match.stage === 'P34' && match.resultType === 'unplayed') {
+        push(addRecord(match.teamAInfo), 3, '第3-4名（并列）', match);
+        push(addRecord(match.teamBInfo), 3, '第3-4名（并列）', match);
+        return;
+      }
       const winRank = Number(match.placement.winRank);
       const loseRank = Number(match.placement.loseRank);
       const winTeam = getWinner(match, match.teamAInfo, match.teamBInfo);
@@ -263,7 +268,7 @@ function calculateStandings(tournament, resolvedMatches, decoratedTeams) {
   const rankedCount = items.filter((item) => item.rank != null).length;
   const expectedTeamCount = teams.length || Object.keys(records).length;
   // 双败要求败者组决赛存在才认为赛果完整；单败没有败者组，只要全员有名次即可结算；
-  // 单败排位赛还要求名次赛全部打完，否则被淘汰队伍的名次无法确定；8 队挑选赛同样要求三四名决赛打完。
+  // 单败排位赛与 CBF 都要求名次赛处理完毕。CBF 三四名决赛可以记录为未打。
   const requiresLowerFinal = format === 'double' && expectedTeamCount > 2;
   const pendingPlacement = (format === 'singleRank' || format === 'pick8')
     ? matches.filter((match) => match && match.isPlacementMatch && match.status !== 'done').length

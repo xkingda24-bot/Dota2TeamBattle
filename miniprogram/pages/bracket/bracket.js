@@ -595,7 +595,8 @@ Page({
           const b = teamMap[m.teamBInfo ? m.teamBInfo.openid : ''];
           const teamAInfo = m.teamAInfo ? Object.assign({}, m.teamAInfo, { teamIconEmoji: emojiById[m.teamAInfo.teamIcon] || '' }) : null;
           const teamBInfo = m.teamBInfo ? Object.assign({}, m.teamBInfo, { teamIconEmoji: emojiById[m.teamBInfo.teamIcon] || '' }) : null;
-          const placementNote = m.placement
+          const unplayed = m.status === 'done' && m.resultType === 'unplayed';
+          const placementNote = unplayed ? '两队并列第 3–4 名' : m.placement
             ? (m.placement.winRank === 3
               ? '胜者为季军 · 败者为第4名'
               : '胜者并列第' + m.placement.winRank + '名 · 败者并列第' + m.placement.loseRank + '名')
@@ -604,6 +605,9 @@ Page({
             boRange: BO_LIST,
             boIndex: Math.max(0, BO_LIST.indexOf(m.bo)),
             showAdmin: t.canManage && !this.data.readonly && (t.status === 'battle' || t.status === 'finished'),
+            unplayed,
+            canRecordUnplayed: t.bracketType === 'pick8' && m.stage === 'P34' && !!m.isPlacementMatch &&
+              m.status !== 'done' && !!teamAInfo && !!teamBInfo,
             placementNote,
             teamAInfo,
             teamBInfo,
@@ -1475,6 +1479,21 @@ Page({
     });
   },
 
+  recordUnplayed(e) {
+    const { t, canManage, readonly, placementMatches } = this.data;
+    if (!t || !canManage || readonly) return;
+    const match = placementMatches.find((item) => item.id === Number(e.currentTarget.dataset.id));
+    if (!match?.canRecordUnplayed) return;
+    wx.showModal({
+      title: '记录为未打',
+      content: '两队将并列第 3–4 名，每位队员的赛季积分各加 50 分。',
+      confirmText: '确认记录',
+      success: ({ confirm }) => {
+        if (confirm) this.saveMatchResult({ id: t.id, matchId: match.id, resultType: 'unplayed' });
+      },
+    });
+  },
+
   pickWinner(e) {
     this.setData({ panelWinner: e.currentTarget.dataset.winner });
   },
@@ -1507,13 +1526,17 @@ Page({
         return;
       }
     }
-    api
+    return this.saveMatchResult(data);
+  },
+
+  saveMatchResult(data) {
+    return api
       .call('setMatchResult', data)
       .then((d) => {
-        wx.showToast({
-          title: d.finished ? '冠军产生：' + d.champion : '已记录，自动晋级',
-          icon: 'none',
-        });
+        let title = '已记录，自动晋级';
+        if (data.resultType === 'unplayed') title = '已记录并列第 3–4 名';
+        else if (d.finished) title = d.champion ? '冠军产生：' + d.champion : '已记录，比赛结束';
+        wx.showToast({ title, icon: 'none' });
         this.closePanel();
         if (d.finished) this._requestedView = '';
         this.load();
@@ -1528,16 +1551,17 @@ Page({
   resetResult(e) {
     if (this.data.readonly) return;
     const t = this.data.t;
-    const id = Number(e.currentTarget.dataset.id);
+    const { id, unplayed } = e.currentTarget.dataset;
+    const wasUnplayed = unplayed === true || unplayed === 'true';
     wx.showModal({
-      title: '修正结果',
-      content: '将重置该场结果，并级联重置所有受影响的后续比赛，确定修正？',
+      title: wasUnplayed ? '撤销未打' : '修正结果',
+      content: wasUnplayed ? '撤销后可重新记录季军赛结果。' : '将重置该场结果，并级联重置所有受影响的后续比赛，确定修正？',
       success: (res) => {
         if (res.confirm) {
           api
-            .call('resetMatchResult', { id: t.id, matchId: id })
+            .call('resetMatchResult', { id: t.id, matchId: Number(id) })
             .then(() => {
-              wx.showToast({ title: '已修正', icon: 'success' });
+              wx.showToast({ title: wasUnplayed ? '已撤销未打' : '已修正', icon: 'success' });
               this.load();
             })
             .catch((err) => wx.showToast({ title: err.message, icon: 'none' }));

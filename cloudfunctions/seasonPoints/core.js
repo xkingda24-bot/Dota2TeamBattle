@@ -48,11 +48,13 @@ const SCORE_UNITS_SINGLE_RANK = {
 
 /**
  * 8 队挑选赛的分表：只有 8 队，季军与第 4 名分开，第二轮淘汰的四队并列第 5-8 名同分。
- *   8 队 1+1+1+1+4 → 130 + 85 + 60 + 45 + 20×4 = 400
+ *   打季军赛：130 + 85 + 60 + 45 + 20×4 = 400
+ *   季军赛未打：130 + 85 + 50×2 + 20×4 = 395
  */
 const SCORE_UNITS_PICK8 = {
   8: { 1: 130, 2: 85, 3: 60, 4: 45, 5: 20 },
 };
+const PICK8_UNPLAYED_THIRD_PLACE_UNITS = 50;
 
 /** 赛制：'singleRank' 单败排位赛、'single' 单败、'pick8' 8 队挑选赛，其余（含历史缺字段）按双败 */
 function formatOfTournament(tournament) {
@@ -188,13 +190,18 @@ function buildSettlementPlan(tournament, standings, options) {
   const entries = [];
   const rosterSizes = [];
   const formatType = formatOfTournament(source);
+  const unplayedThirdPlace = formatType === 'pick8' && (source.matches || []).some((match) =>
+    match && match.stage === 'P34' && match.isPlacementMatch && match.status === 'done' && match.resultType === 'unplayed'
+  );
   (standings.items || []).forEach((item) => {
     const teamId = String(item.teamId || '').trim();
     if (!teamId || seenTeams.has(teamId)) throw validationError('INVALID_STANDINGS', '赛事名次包含缺失或重复的队伍');
     seenTeams.add(teamId);
 
     const rank = Number(item.rank);
-    const deltaUnits = unitsForRank(teamCount, rank, formatType);
+    const deltaUnits = unplayedThirdPlace && rank === 3
+      ? PICK8_UNPLAYED_THIRD_PLACE_UNITS
+      : unitsForRank(teamCount, rank, formatType);
     if (!Number.isInteger(rank) || deltaUnits === null) {
       throw validationError('INVALID_STANDINGS', '赛事名次无法映射到积分规则');
     }
