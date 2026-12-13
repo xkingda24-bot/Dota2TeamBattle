@@ -2,6 +2,8 @@ const LEAGUE_ID = 'elevenCup';
 const LEAGUE_KEY = 'league';
 const LEAGUE_ID_PATTERN = /^league_[a-f0-9]{24}$/;
 const COINS_COLLECTION = 'elevenCupCoins';
+// 刀币充值订单台账：_id 即微信 outTradeNo，用于 iOS 退款问询、对账与客服查证。
+const RECHARGE_ORDERS_COLLECTION = 'coinRechargeOrders';
 const DEFAULT_LEAGUE = { name: '十一杯联赛', coinPoolCount: 0 };
 
 function readLeagueId({ leagueId }) {
@@ -41,4 +43,4 @@ async function findPopularLeague(database) {
   return { id: LEAGUE_ID, name: originalLeague?.name || DEFAULT_LEAGUE.name };
 }
 
-module.exports = { LEAGUE_ID, LEAGUE_KEY, COINS_COLLECTION, DEFAULT_LEAGUE, readLeagueId, findById, findLeague, findPopularLeague };
+module.exports = { LEAGUE_ID, LEAGUE_KEY, COINS_COLLECTION, RECHARGE_ORDERS_COLLECTION, DEFAULT_LEAGUE, readLeagueId, findById, findLeague, findPopularLeague };

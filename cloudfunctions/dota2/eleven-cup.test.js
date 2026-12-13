@@ -7,10 +7,12 @@ const { findPopularLeague } = require('./eleven-cup-store');
 const caller = new AsyncLocalStorage();
 let storedLeagues = {};
 let records = {};
+let rechargeOrders = {};
 let version = 0;
 let conflicts = 0;
 let spendCalls = 0;
 let onPendingOrdersQuery;
+let remoteOrder = { status: 1, order_type: 0 };
 const balances = { supporter: 30, other: 10 };
 const spent = new Map();
 let loseResponse = true;
@@ -41,6 +43,10 @@ const accounting = {
       loseResponse = false;
       throw new Error('network response lost');
     }
+  },
+  async queryOrder({ openid, outTradeNo }, sessionKey) {
+    assert.strictEqual(sessionKey, 'test-session');
+    return { order_id: outTradeNo, ...remoteOrder };
   },
 };
 
@@ -97,6 +103,7 @@ function documentCollection(source, onWrite = () => {}) {
 const db = {
   collection(name) {
     if (name === 'elevenCupCoins') return documentCollection(records);
+    if (name === 'coinRechargeOrders') return documentCollection(rechargeOrders);
     assert.strictEqual(name, 'config');
     return documentCollection(storedLeagues);
   },
@@ -215,6 +222,33 @@ async function verifyCoins() {
   assert.match(payload.outTradeNo, /^EC[a-f0-9]{30}$/);
   assert.strictEqual(payload.productId, undefined);
   assert.strictEqual(payload.goodsPrice, undefined);
+
+  // 充值台账：下单即落库，_id 为 outTradeNo。
+  const ledger = rechargeOrders[payload.outTradeNo];
+  assert.strictEqual(ledger.status, 'created');
+  assert.strictEqual(ledger.openid, 'supporter');
+  assert.strictEqual(ledger.quantity, 5);
+
+  // 充值结果查询：单号格式校验与越权拦截。
+  assert.strictEqual((await caller.run('supporter', () =>
+    coins.getElevenCupCoinRechargeStatus({ outTradeNo: 'bad', code: 'code-supporter' }))).message, '充值订单号无效');
+  assert.strictEqual((await caller.run('other', () =>
+    coins.getElevenCupCoinRechargeStatus({ outTradeNo: payload.outTradeNo, code: 'code-other' }))).message, '充值订单不存在');
+
+  // 微信侧未支付：保持 created，不回写。
+  remoteOrder = { status: 1, order_type: 0 };
+  const created = await caller.run('supporter', () =>
+    coins.getElevenCupCoinRechargeStatus({ outTradeNo: payload.outTradeNo, code: 'code-supporter' }));
+  assert.strictEqual(created.data.status, 'created');
+
+  // Apple 支付已发货（order_type 7）：回写 paid/apple，含支付时间。
+  remoteOrder = { status: 4, order_type: 7, paid_time: 1700000001 };
+  const paid = await caller.run('supporter', () =>
+    coins.getElevenCupCoinRechargeStatus({ outTradeNo: payload.outTradeNo, code: 'code-supporter' }));
+  assert.deepStrictEqual(paid.data, { outTradeNo: payload.outTradeNo, quantity: 5, status: 'paid', channel: 'apple' });
+  assert.strictEqual(rechargeOrders[payload.outTradeNo].status, 'paid');
+  assert.strictEqual(rechargeOrders[payload.outTradeNo].paidTime, 1700000001);
+
   assert.deepStrictEqual((await wallet('supporter')).data, { balance: 30, pending: null });
 
   const first = await contribute('supporter', 12, 'support123');

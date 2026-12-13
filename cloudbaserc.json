@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "envId": "cloud1-d0gvvih80af09b83d",
+  "functionRoot": "cloudfunctions",
+  "functions": [
+    {
+      "name": "dota2",
+      "timeout": 20,
+      "memorySize": 256,
+      "runtime": "Nodejs16.13",
+      "handler": "index.main"
+    },
+    {
+      "name": "coinPayNotify",
+      "timeout": 5,
+      "runtime": "Nodejs20.19",
+      "handler": "index.main",
+      "envVariables": {
+        "COIN_NOTIFY_TOKEN": "81af12a6c519bb8cd9569b7ccf6428e9"
+      }
+    }
+  ]
+}

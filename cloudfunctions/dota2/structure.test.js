@@ -70,6 +70,7 @@ const EXPECTED_ACTIONS = [
   'contributeElevenCupCoins',
   'getElevenCupCoinRanking',
   'createElevenCupCoinRecharge',
+  'getElevenCupCoinRechargeStatus',
   'getElevenCupCoinBalance',
   'tournamentVersion',
   'tournamentRegistrationSnapshot',

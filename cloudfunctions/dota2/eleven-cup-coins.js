@@ -137,6 +137,15 @@ function createCoinClient(config, fetch = wxRequest) {
       checkResult(result);
       if (result.order_id !== orderId) throw new Error('微信扣减单号不符');
     },
+
+    // 查询现金充值单（/xpay/query_order）。order_type 7 为苹果 iOS 支付，其余为微信支付等。
+    async queryOrder({ openid, outTradeNo }, sessionKey) {
+      const result = await payRequest('/xpay/query_order', { openid, env: 0, order_id: outTradeNo }, sessionKey);
+      checkResult(result);
+      const order = result.order;
+      if (!order || order.order_id !== outTradeNo) throw new Error('微信订单查询结果不符');
+      return order;
+    },
   };
 }
 

@@ -1,0 +1,13 @@
+{
+  "name": "coin-pay-notify",
+  "version": "1.0.0",
+  "description": "小程序虚拟支付消息推送接收：刀币充值到账回写台账、退款标记、iOS 退款问询应答",
+  "main": "index.js",
+  "scripts": {
+    "test": "node index.test.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "wx-server-sdk": "~2.4.0"
+  }
+}

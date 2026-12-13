@@ -4,7 +4,7 @@ const { ok, fail } = require('../utils');
 const { getUser } = require('../users');
 const { runTransactionWithRetry } = require('../tournament-transaction');
 const { INSUFFICIENT_BALANCE, coinSettings, clientIp, buildRecharge, createCoinClient } = require('../eleven-cup-coins');
-const { LEAGUE_ID, COINS_COLLECTION, DEFAULT_LEAGUE, readLeagueId, findById, findLeague } = require('../eleven-cup-store');
+const { LEAGUE_ID, COINS_COLLECTION, RECHARGE_ORDERS_COLLECTION, DEFAULT_LEAGUE, readLeagueId, findById, findLeague } = require('../eleven-cup-store');
 
 const RANKING_PAGE_SIZE = 10;
 
@@ -38,6 +38,28 @@ function isQuantity(quantity) {
   return Number.isSafeInteger(quantity) && quantity > 0;
 }
 
+// 支持者记录采用「事务内读-改-整写」：doc.set 覆盖而不是 doc.update 局部更新。
+// 云数据库 update 会把嵌套对象展开为 pending.quantity 等路径写入，
+// 一旦历史数据 pending 为 null，写入必报 Cannot create field 'quantity' in element {pending: null}。
+// 整写同时要求清除 pending 时删除字段（而非置 null），保证后续投入永远可写。
+function withoutId(doc) {
+  const { _id, ...rest } = doc;
+  return rest;
+}
+
+// 将 query_order 返回的现金单映射为台账补丁；未支付（状态 0/1）返回 null，保持 created。
+// status：2/3/4 已支付（代币由微信平台自动入账），5/8 退款完成，6 订单关闭。
+// order_type 7 为苹果 iOS 支付，据此区分双端渠道。
+function reconcileRecharge(remote) {
+  const channel = remote.order_type === 7 ? 'apple' : 'wechat';
+  if ([2, 3, 4].includes(remote.status)) {
+    return { status: 'paid', channel, paidTime: remote.paid_time || null, updatedAt: Date.now() };
+  }
+  if ([5, 8].includes(remote.status)) return { status: 'refunded', channel, updatedAt: Date.now() };
+  if (remote.status === 6) return { status: 'closed', channel, updatedAt: Date.now() };
+  return null;
+}
+
 async function startContribution(leagueId, supporterId, orderId, pending) {
   return runTransactionWithRetry(db, async (transaction) => {
     const league = await findLeague(transaction, leagueId);
@@ -57,7 +79,7 @@ async function startContribution(leagueId, supporterId, orderId, pending) {
     if (league) await ref.update({ data: { lastCoinOrderId: orderId } });
     else await ref.set({ data: { ...DEFAULT_LEAGUE, lastCoinOrderId: orderId } });
     await coins.doc(orderId).set({ data: { ...scope, quantity: pending.quantity, status: 'pending' } });
-    if (supporter) await coins.doc(supporterId).update({ data: { pending } });
+    if (supporter) await coins.doc(supporterId).set({ data: { ...withoutId(supporter), pending } });
     else await coins.doc(supporterId).set({ data: { ...scope, pending, contributedCoins: 0 } });
     return { status: 'started' };
   });
@@ -80,11 +102,14 @@ async function finishContribution(leagueId, supporterId, orderId, requestId, nic
       const ref = transaction.collection('config').doc(leagueId);
       if (league) await ref.update({ data: { coinPoolCount } });
       else await ref.set({ data: { ...DEFAULT_LEAGUE, coinPoolCount } });
-      await coins.doc(supporterId).update({ data: {
-        nickname, contributedCoins: supporter.contributedCoins + order.quantity, pending,
-      } });
+      const next = { ...withoutId(supporter), nickname, contributedCoins: supporter.contributedCoins + order.quantity };
+      if (pending) next.pending = pending;
+      else delete next.pending;
+      await coins.doc(supporterId).set({ data: next });
     } else if (!pending) {
-      await coins.doc(supporterId).update({ data: { pending: null } });
+      const next = withoutId(supporter);
+      delete next.pending;
+      await coins.doc(supporterId).set({ data: next });
     }
     await coins.doc(orderId).update({ data: { status } });
     return { status, coinPoolCount };
@@ -94,8 +119,37 @@ async function finishContribution(leagueId, supporterId, orderId, requestId, nic
 module.exports = {
   async createElevenCupCoinRecharge(event) {
     if (!isQuantity(event.quantity)) return fail('请输入有效的充值数量');
-    const { settings, sessionKey } = await coinSession(event.code);
-    return ok(buildRecharge({ ...settings, sessionKey }, event.quantity));
+    const { settings, openid, sessionKey } = await coinSession(event.code);
+    const payData = buildRecharge({ ...settings, sessionKey }, event.quantity);
+    const { outTradeNo } = JSON.parse(payData.signData);
+    // 台账先于支付落库：iOS 退款问询、对账与客服查证都依赖此记录。
+    // 落库失败会阻断下单（此时尚未扣款，用户可重试），避免出现无记录的真实支付。
+    await db.collection(RECHARGE_ORDERS_COLLECTION).doc(outTradeNo).set({ data: {
+      openid, quantity: event.quantity, status: 'created', channel: null, createdAt: Date.now(),
+    } });
+    return ok(payData);
+  },
+
+  // 充值结果查询：优先读台账，未确认的订单实时回查微信 query_order 并回写。
+  // 仅订单所属用户可查；微信侧查询失败时降级返回本地状态，不影响前台展示。
+  async getElevenCupCoinRechargeStatus(event) {
+    const outTradeNo = String(event.outTradeNo || '');
+    if (!/^EC[a-f0-9]{30}$/.test(outTradeNo)) return fail('充值订单号无效');
+    const { openid, sessionKey } = await coinSession(event.code);
+    const order = await findById(db, RECHARGE_ORDERS_COLLECTION, outTradeNo);
+    if (!order || order.openid !== openid) return fail('充值订单不存在');
+    if (order.status === 'created') {
+      try {
+        const patch = reconcileRecharge(await client.queryOrder({ openid, outTradeNo }, sessionKey));
+        if (patch) {
+          await db.collection(RECHARGE_ORDERS_COLLECTION).doc(outTradeNo).update({ data: patch });
+          Object.assign(order, patch);
+        }
+      } catch (error) {
+        console.error('eleven cup recharge query fallback', error.wechatCode || error.message);
+      }
+    }
+    return ok({ outTradeNo, quantity: order.quantity, status: order.status, channel: order.channel || null });
   },
 
   async getElevenCupCoinBalance(event) {

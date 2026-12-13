@@ -110,17 +110,25 @@ Component({
         await new Promise((resolve, reject) => wx.requestVirtualPayment({ ...payData, success: resolve, fail: reject }));
         if (!this._attached) return;
         this.setData({ message: '正在查询刀币到账…' });
-        let balance = await this.refreshBalance();
-        if (balance === before) {
-          await new Promise((resolve) => setTimeout(resolve, 900));
+        // success 回调后微信入账可能有延迟（Apple 支付链路更明显），按递增间隔轮询余额。
+        let balance = before;
+        for (const wait of [0, 900, 2000, 4000]) {
+          if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
           balance = await this.refreshBalance();
+          if (balance > before || !this._attached) break;
         }
         if (this._attached) {
           this.setData({ message: balance > before ? '充值完成，余额已更新' : '充值已提交，请稍后查看微信刀币余额' });
         }
       } catch (error) {
         if (this._attached) {
-          this.setData({ message: Number(error.errCode) === -2 ? '已取消充值' : error.message || '微信充值未完成' });
+          const cancelled = Number(error.errCode) === -2;
+          let message = cancelled ? '已取消充值' : error.message || '微信充值未完成';
+          // Apple 支付仅支持中国大陆 App Store 账户，iOS 失败时给出针对性提示。
+          if (!cancelled && wx.getSystemInfoSync().platform === 'ios') {
+            message += '；iOS 充值需使用中国大陆 App Store 账户，且系统不低于 iOS 15';
+          }
+          this.setData({ message });
         }
       } finally {
         this.setActivity({ recharging: false });
