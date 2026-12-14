@@ -358,6 +358,18 @@ function displayPoints(units) {
   return Number.isInteger(points) ? points : Number(points.toFixed(1));
 }
 
+const SEARCH_KEYWORD_MAX_LENGTH = 20;
+
+/** 昵称搜索词：去首尾空白并限长，空串表示不搜索（走完整榜单分页）。 */
+function normalizeSearchKeyword(raw) {
+  return String(raw == null ? '' : raw).trim().slice(0, SEARCH_KEYWORD_MAX_LENGTH);
+}
+
+/** 搜索按字面量模糊匹配，正则特殊字符必须转义，避免非法表达式或意外匹配。 */
+function escapeRegExpText(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** 把用户档案收敛成名片组件需要的字段；缺失的字段回退到赛季账户里的快照。 */
 function buildCardPlayer(profile, account) {
   const source = profile || {};
@@ -548,14 +560,24 @@ async function getSeasonPage(openid, event) {
 
   // 分页交给数据库：昵称已在结算时冗余进 seasonAccounts，可以按 (积分降序, 昵称升序, _id 升序)
   // 排序后用 skip/limit 取一页，不再把全赛季账户读进内存排序。
+  // keyword 非空时按昵称做忽略大小写的模糊匹配；匹配数只影响榜单分页，
+  // 「我的名片」里的总人数和名次仍然按全赛季账户计算。
+  const keyword = normalizeSearchKeyword(event.keyword);
+  const boardFilter = { seasonId };
+  if (keyword) boardFilter.nickname = db.RegExp({ regexp: escapeRegExpText(keyword), options: 'i' });
   const countResult = await db.collection('seasonAccounts').where({ seasonId }).count();
   const totalPlayers = Number(countResult && countResult.total) || 0;
-  const boardWindow = leaderboardWindow(totalPlayers, event.page, CARD_PAGE_SIZE);
+  let matchedPlayers = totalPlayers;
+  if (keyword) {
+    const matchCountResult = await db.collection('seasonAccounts').where(boardFilter).count();
+    matchedPlayers = Number(matchCountResult && matchCountResult.total) || 0;
+  }
+  const boardWindow = leaderboardWindow(matchedPlayers, event.page, CARD_PAGE_SIZE);
   const pageStart = boardWindow.skip;
   let pageAccounts = [];
   if (boardWindow.limit > 0) {
     const pageResult = await db.collection('seasonAccounts')
-      .where({ seasonId })
+      .where(boardFilter)
       .orderBy('balanceUnits', 'desc')
       .orderBy('nickname', 'asc')
       .orderBy('_id', 'asc')
@@ -566,18 +588,25 @@ async function getSeasonPage(openid, event) {
   }
   const myUnits = Number(myAccount && myAccount.balanceUnits) || 0;
   const myBoardIndex = pageAccounts.findIndex((account) => String(account.openid || '') === openid);
+  // 搜索态页内位置只是筛选序号，我的名次统一按全榜计算
   const myRank = myAccount
-    ? myBoardIndex >= 0
+    ? !keyword && myBoardIndex >= 0
       ? pageStart + myBoardIndex + 1
       : await rankOfAccount(seasonId, myAccount, myUnits, totalPlayers)
+    : null;
+  // 搜索结果的名次同样显示全榜真实名次；算不出来时回退为筛选序号，不影响展示
+  const searchRanks = keyword
+    ? await Promise.all(pageAccounts.map((item) =>
+      rankOfAccount(seasonId, item, Number(item.balanceUnits) || 0, totalPlayers)))
     : null;
   const profileMap = await getUsersByOpenids(pageAccounts.map((item) => item.openid).concat(openid));
   const honorByOpenid = await getSeasonHonors(seasonId, pageAccounts.map((item) => item.openid), pageAccounts);
   const leaderboard = pageAccounts.map((item, index) => {
     const profile = profileMap[item.openid] || {};
     return {
-      // 名次按排序后的连续位置给出，避免并列积分时整页都是「1」
-      rank: pageStart + index + 1,
+      // 名次按排序后的连续位置给出，避免并列积分时整页都是「1」；
+      // 搜索态用全榜真实名次，让玩家知道自己在整个赛季里的位置
+      rank: keyword ? (searchRanks[index] || pageStart + index + 1) : pageStart + index + 1,
       points: displayPoints(item.balanceUnits),
       mmr: profile.mmr == null ? (item.mmr == null ? null : Number(item.mmr)) : Number(profile.mmr),
       isMine: item.openid === openid,
@@ -620,8 +649,8 @@ async function getSeasonPage(openid, event) {
       page: boardWindow.page,
       pageSize: CARD_PAGE_SIZE,
       totalPages: boardWindow.totalPages,
-      totalPlayers,
-      shownPlayers: totalPlayers,
+      totalPlayers: matchedPlayers,
+      shownPlayers: matchedPlayers,
     },
     ...(event.includeRecords === false ? {} : { records: ledger.map((item) => ({
       date: Number(item.eventAt || item.createdAt) || 0,
@@ -919,4 +948,5 @@ exports._internals = {
   getSeasonHonors,
   getCardPoints,
   settleTournamentInternal,
+  normalizeSearchKeyword,
 };

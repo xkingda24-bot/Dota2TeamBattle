@@ -133,6 +133,9 @@ Page({
     mmr: '—',
     showMyRankRow: true,
     leaderboard: [],
+    // keywordInput 是输入框内容，keyword 是已生效的搜索词（trim + 限长 20）
+    keywordInput: '',
+    keyword: '',
     leaderboardPage: { page: 1, pageSize: 10, totalPages: 1, canPrev: false, canNext: false, pageText: '第 1 / 1 页', pageItems: [], summaryText: '' },
     records: [],
     recordsLoading: false,
@@ -187,20 +190,29 @@ Page({
     if (this.data.activeTab === 'records') this.loadSeasonRecords(this.data.selectedSeason);
   },
 
-  loadSeasonPage(seasonId, page) {
+  loadSeasonPage(seasonId, page, keyword) {
     const requestId = (this._seasonRequestId || 0) + 1;
     this._seasonRequestId = requestId;
     const requestedPage = Math.max(1, Number(page) || 1);
-    this._seasonPageTarget = { seasonId, page: requestedPage };
+    const searchKeyword = keyword === undefined ? this.data.keyword : String(keyword || '');
+    this._seasonPageTarget = { seasonId, page: requestedPage, keyword: searchKeyword };
     this.setData({ loading: true, loadError: '' });
-    return api.callFunction('seasonPoints', 'getSeasonPage', {
+    const payload = {
       seasonId,
       page: requestedPage,
       includeRecords: false,
-    })
+    };
+    // 空搜索词不带给后端，保持与旧版云函数完全一致的请求
+    if (searchKeyword) payload.keyword = searchKeyword;
+    return api.callFunction('seasonPoints', 'getSeasonPage', payload)
       .then((result) => {
         if (requestId !== this._seasonRequestId) return;
-        this.setData(Object.assign({ loading: false, hasLoaded: true, loadError: '' }, buildSeasonView(result, seasonId)));
+        const view = buildSeasonView(result, seasonId);
+        if (searchKeyword) {
+          const matched = Number(result && result.leaderboardPage && result.leaderboardPage.totalPlayers) || 0;
+          view.leaderboardPage.summaryText = '昵称含「' + searchKeyword + '」共 ' + matched + ' 人 · 每页 10 人';
+        }
+        this.setData(Object.assign({ loading: false, hasLoaded: true, loadError: '' }, view));
       })
       .catch((error) => {
         if (requestId !== this._seasonRequestId) return;
@@ -209,8 +221,41 @@ Page({
   },
 
   retryLoad() {
-    const { seasonId, page } = this._seasonPageTarget;
-    return this.loadSeasonPage(seasonId, page);
+    const { seasonId, page, keyword } = this._seasonPageTarget;
+    return this.loadSeasonPage(seasonId, page, keyword);
+  },
+
+  /* 昵称模糊搜索：输入停顿 400ms 自动搜索，点搜索 / 键盘确认立即生效 */
+  onKeywordInput(event) {
+    const value = String(event.detail.value || '').slice(0, 20);
+    this.setData({ keywordInput: value });
+    if (this._searchTimer) clearTimeout(this._searchTimer);
+    this._searchTimer = setTimeout(() => { this.applyKeywordSearch(); }, 400);
+  },
+
+  onKeywordConfirm() {
+    return this.applyKeywordSearch();
+  },
+
+  applyKeywordSearch() {
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+    const keyword = String(this.data.keywordInput || '').trim().slice(0, 20);
+    if (keyword === this.data.keyword) return Promise.resolve();
+    this.setData({ keyword });
+    return this.loadSeasonPage(this.data.selectedSeason, 1, keyword);
+  },
+
+  onClearKeyword() {
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+    if (!this.data.keyword && !this.data.keywordInput) return Promise.resolve();
+    this.setData({ keywordInput: '', keyword: '' });
+    return this.loadSeasonPage(this.data.selectedSeason, 1, '');
   },
 
   loadSeasonRecords(seasonIdValue, force) {

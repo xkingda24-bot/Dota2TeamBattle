@@ -76,6 +76,35 @@ async function main() {
   assert.strictEqual(calls.at(-1).payload.page, 1, 'retry should request the failed page');
   assert.strictEqual(page.data.leaderboardPage.page, 1);
 
+  // 昵称搜索：trim 后携带 keyword 并回到第一页，相同搜索词不重复请求
+  page.onKeywordInput({ detail: { value: ' 阿尔法 ' } });
+  await page.onKeywordConfirm();
+  assert.strictEqual(calls.at(-1).payload.keyword, '阿尔法');
+  assert.strictEqual(calls.at(-1).payload.page, 1);
+  assert.strictEqual(page.data.keyword, '阿尔法');
+  assert.ok(page.data.leaderboardPage.summaryText.includes('昵称含「阿尔法」'));
+  const afterSearch = calls.length;
+  await page.onKeywordConfirm();
+  assert.strictEqual(calls.length, afterSearch, '相同搜索词不应重复请求');
+
+  // 搜索态翻页继续携带搜索词
+  await tapPage(2);
+  assert.strictEqual(calls.at(-1).payload.keyword, '阿尔法');
+  assert.strictEqual(calls.at(-1).payload.page, 2);
+
+  // 清除搜索恢复完整榜单，请求不再带 keyword
+  await page.onClearKeyword();
+  assert.strictEqual(calls.at(-1).payload.keyword, undefined);
+  assert.strictEqual(calls.at(-1).payload.page, 1);
+  assert.strictEqual(page.data.keyword, '');
+  assert.strictEqual(page.data.keywordInput, '');
+
+  // 输入停顿 400ms 自动搜索，无需点按钮
+  page.onKeywordInput({ detail: { value: 'beta' } });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.strictEqual(calls.at(-1).payload.keyword, 'beta');
+  await page.onClearKeyword();
+
   api.callFunction = originalCallFunction;
   console.log('Season points records on-demand and leaderboard pagination tests passed.');
 }

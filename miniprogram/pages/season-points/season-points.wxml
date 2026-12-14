@@ -81,6 +81,21 @@
       <view class="panel-heading">本季排行榜</view>
       <view class="panel-caption">按赛季积分排序</view>
     </view>
+    <view class="board-search">
+      <input
+        class="board-search-input"
+        value="{{keywordInput}}"
+        placeholder="按昵称搜索本季玩家"
+        placeholder-class="board-search-placeholder"
+        maxlength="20"
+        confirm-type="search"
+        bindinput="onKeywordInput"
+        bindconfirm="onKeywordConfirm"
+      />
+      <view wx:if="{{keywordInput}}" class="board-search-clear" aria-label="清除搜索" bindtap="onClearKeyword">×</view>
+      <view class="board-search-button" hover-class="season-choice-pressed" bindtap="onKeywordConfirm">搜索</view>
+    </view>
+    <view wx:if="{{keyword}}" class="board-search-active">正在搜索「{{keyword}}」 · 名次仍按全榜计算</view>
     <view class="leaderboard-head">
       <text class="col-player">玩家名片</text>
       <text class="col-points">每页 10 人</text>
@@ -129,7 +144,7 @@
       </view>
       <view class="my-rank-points">{{myPoints}}</view>
     </view>
-    <view wx:if="{{leaderboard.length === 0}}" class="season-empty">本赛季暂无已结算积分</view>
+    <view wx:if="{{leaderboard.length === 0}}" class="season-empty">{{keyword ? '没有找到昵称包含「' + keyword + '」的玩家' : '本赛季暂无已结算积分'}}</view>
     <view wx:else class="demo-footnote">{{leaderboardPage.summaryText}} · 名次按积分排序</view>
   </view>
 

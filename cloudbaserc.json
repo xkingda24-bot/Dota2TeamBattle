@@ -11,6 +11,13 @@
       "handler": "index.main"
     },
     {
+      "name": "seasonPoints",
+      "timeout": 20,
+      "memorySize": 256,
+      "runtime": "Nodejs16.13",
+      "handler": "index.main"
+    },
+    {
       "name": "coinPayNotify",
       "timeout": 5,
       "runtime": "Nodejs20.19",
